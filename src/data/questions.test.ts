@@ -6,8 +6,8 @@ import { GROUP_DEFS } from '../engine/config';
 
 const TIERS = ['easy', 'medium', 'hard'] as const;
 /** Floors that keep repeats rare. Raise them as packs grow; never lower them. */
-const MIN_PER_TILE_TIER = 15;
-const MIN_PER_CHANCE_TIER = 5;
+const MIN_PER_TILE_TIER = 25;
+const MIN_PER_CHANCE_TIER = 13;
 
 describe('question bank', () => {
   it('covers every board tile, and only board tiles', () => {
@@ -66,6 +66,16 @@ describe('question bank', () => {
         const answerWord = new RegExp(`\\b${q.answer.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
         expect(answerWord.test(q.prompt.toLowerCase()), `${q.id} prompt gives away the answer`).toBe(false);
       }
+    }
+  });
+
+  it('has a plain, short fun fact for every question', () => {
+    for (const q of ALL_QUESTIONS) {
+      expect(q.fact.trim().length, `${q.id} has no fun fact`).toBeGreaterThan(20);
+      expect(q.fact.length, `${q.id} fun fact too long for the card`).toBeLessThanOrEqual(320);
+      expect(q.fact, `${q.id} fun fact should not use dashes`).not.toMatch(/[\u2012-\u2015]| - |--/);
+      expect(q.fact, `${q.id} fun fact should end with a full stop`).toMatch(/[.!?]$/);
+      expect(q.fact.trim(), q.id).toBe(q.fact);
     }
   });
 
