@@ -1,0 +1,217 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { GameApi, GameState, Player } from '../contract';
+import { Brain } from '../components/Brain';
+import { CellGlyph } from '../board/Board';
+import { DIFF_LABEL, PLAYER_COLORS } from '../theme';
+import { sfx } from '../lib/sfx';
+
+const LETTERS = ['A', 'B', 'C', 'D'];
+export const SEAT_KEYS = ['Q', 'P', 'Z', 'M'];
+
+function useRemaining(deadline: number, key: string) {
+  const total = useRef(Math.max(1, deadline - Date.now()));
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    total.current = Math.max(1, deadline - Date.now());
+    let raf = 0;
+    const loop = () => {
+      setNow(Date.now());
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [deadline, key]);
+  const left = Math.max(0, deadline - now);
+  return { left, frac: Math.min(1, left / total.current) };
+}
+
+export function TimerBar({ deadline, k, paused }: { deadline: number; k: string; paused?: boolean }) {
+  const { left, frac } = useRemaining(deadline, k);
+  const secs = Math.ceil(left / 1000);
+  const lastSec = useRef(secs);
+  useEffect(() => {
+    if (!paused && secs !== lastSec.current && secs <= 5 && secs > 0) sfx.tick();
+    lastSec.current = secs;
+  }, [secs, paused]);
+  const urgent = frac < 0.25;
+  return (
+    <div className={`timer${urgent ? ' urgent' : ''}`}>
+      <div className="timer-track">
+        <div className="timer-fill" style={{ transform: `scaleX(${paused ? 1 : frac})` }} />
+      </div>
+      <span className="timer-n">{paused ? '' : secs}</span>
+    </div>
+  );
+}
+
+export function QuestionCard({ state, api, groupColor, title, subtitle }: {
+  state: GameState;
+  api: GameApi;
+  groupColor: string;
+  title: string;
+  subtitle?: React.ReactNode;
+}) {
+  const q = state.activeQuestion!;
+  const byId = (id?: string | null) => state.players.find((p) => p.id === id);
+  const answering = byId(q.answeringPlayerId);
+  const canAnswer = !!answering && api.localIds.includes(answering.id) && !q.revealed;
+  const buzzOpen = !answering && !q.revealed && state.buzzerEligible.length > 0;
+  const myBuzzers = useMemo(
+    () => (buzzOpen ? state.players.filter((p) => state.buzzerEligible.includes(p.id) && api.localIds.includes(p.id)) : []),
+    [buzzOpen, state.players, state.buzzerEligible, api.localIds],
+  );
+  const hotseat = api.localIds.length > 1;
+  const [picked, setPicked] = useState<number | null>(null);
+
+  useEffect(() => setPicked(null), [q.id, q.answeringPlayerId]);
+
+  // reveal sounds
+  const rev = q.revealed;
+  useEffect(() => {
+    if (!rev) return;
+    if (rev.correct) sfx.correct();
+    else sfx.wrong();
+  }, [rev]);
+
+  const answer = (i: number) => {
+    if (!canAnswer || picked !== null) return;
+    setPicked(i);
+    api.dispatch({ type: 'ANSWER', choice: i, playerId: answering!.id });
+  };
+  const buzz = (p: Player) => {
+    sfx.buzz();
+    api.dispatch({ type: 'BUZZ', playerId: p.id });
+  };
+
+  // keyboard: 1-4 / A-D to answer, seat keys (or space) to buzz
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      const k = e.key.toUpperCase();
+      if (canAnswer) {
+        const i = ['1', '2', '3', '4'].indexOf(k);
+        const j = LETTERS.indexOf(k);
+        if (i >= 0) answer(i);
+        else if (j >= 0 && !hotseat) answer(j);
+      }
+      if (buzzOpen && myBuzzers.length) {
+        if (!hotseat && (k === ' ' || k === 'B')) buzz(myBuzzers[0]);
+        if (hotseat) {
+          const seat = SEAT_KEYS.indexOf(k);
+          const p = state.players[seat];
+          if (p && myBuzzers.includes(p)) buzz(p);
+        }
+      }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  });
+
+  const optionState = (i: number) => {
+    if (rev) {
+      if (rev.correctIndex === i) return 'right';
+      if (rev.chosenIndex === i) return 'wrong';
+      return 'dim';
+    }
+    if (picked === i) return 'picked';
+    return '';
+  };
+
+  return (
+    <motion.div
+      className="qcard"
+      initial={{ opacity: 0, y: 80, rotateX: -55, scale: 0.85 }}
+      animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 40, scale: 0.92, transition: { duration: 0.25 } }}
+      transition={{ type: 'spring', stiffness: 170, damping: 20 }}
+      style={{ ['--band' as string]: groupColor }}
+    >
+      <div className="qcard-band">
+        <div>
+          <div className="qcard-kicker">{title}</div>
+          <div className="qcard-topic">{q.topic}</div>
+        </div>
+        <div className="qcard-meta">
+          <span className={`chip chip-${q.difficulty}`}>{DIFF_LABEL[q.difficulty]}</span>
+          <span className="qcard-value">
+            <CellGlyph size={16} /> {q.value}
+          </span>
+        </div>
+      </div>
+      {subtitle && <div className="qcard-sub">{subtitle}</div>}
+      <p className="qcard-prompt">{q.prompt}</p>
+      <div className="options">
+        {q.options.map((o, i) => (
+          <motion.button
+            key={i}
+            className={`option ${optionState(i)}`}
+            disabled={!canAnswer || picked !== null}
+            onClick={() => answer(i)}
+            initial={{ opacity: 0, y: 14 }}
+            animate={
+              optionState(i) === 'wrong'
+                ? { opacity: 1, y: 0, x: [0, -10, 9, -6, 4, 0] }
+                : { opacity: 1, y: 0, x: 0, scale: optionState(i) === 'right' ? [1, 1.05, 1] : 1 }
+            }
+            transition={{ delay: rev ? 0 : 0.15 + i * 0.06, duration: rev ? 0.45 : 0.3 }}
+          >
+            <span className="option-l">{LETTERS[i]}</span>
+            <span className="option-t">{o}</span>
+          </motion.button>
+        ))}
+      </div>
+
+      <div className="qcard-foot">
+        <AnimatePresence mode="wait">
+          {rev ? (
+            <motion.div key="rev" className={`verdict ${rev.correct ? 'ok' : 'no'}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              {rev.byPlayerId ? (
+                <>
+                  <Brain color={byId(rev.byPlayerId)!.color} size={30} mood={rev.correct ? 'happy' : 'worried'} blink={false} />
+                  {byId(rev.byPlayerId)!.name} {rev.correct ? 'got it right' : rev.chosenIndex == null ? 'ran out of time' : 'got it wrong'}
+                </>
+              ) : (
+                <>Time is up. Nobody answered.</>
+              )}
+            </motion.div>
+          ) : answering ? (
+            <motion.div key={'a' + answering.id} className="who" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <Brain color={answering.color} size={30} mood="think" />
+              <span>
+                {canAnswer && !hotseat ? 'Your answer' : `${answering.name} is answering`}
+              </span>
+              <TimerBar deadline={q.deadline} k={q.id + answering.id} />
+            </motion.div>
+          ) : buzzOpen ? (
+            <motion.div key="buzz" className="buzz-row" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <div className="buzzers">
+                {myBuzzers.length ? (
+                  myBuzzers.map((p) => (
+                    <motion.button
+                      key={p.id}
+                      className="buzzer"
+                      style={{ ['--pc' as string]: PLAYER_COLORS[p.color].fill, ['--ps' as string]: PLAYER_COLORS[p.color].shade }}
+                      onClick={() => buzz(p)}
+                      whileTap={{ scale: 0.9 }}
+                      animate={{ scale: [1, 1.04, 1] }}
+                      transition={{ scale: { repeat: Infinity, duration: 0.9 } }}
+                    >
+                      <span className="buzzer-cap" />
+                      <span className="buzzer-label">
+                        {hotseat ? p.name : 'Buzz'} <span className="kbd">{hotseat ? SEAT_KEYS[state.players.indexOf(p)] : 'Space'}</span>
+                      </span>
+                    </motion.button>
+                  ))
+                ) : (
+                  <span className="hint">Others are racing to buzz in...</span>
+                )}
+              </div>
+              <TimerBar deadline={q.deadline} k={q.id + 'buzz'} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  );
+}
