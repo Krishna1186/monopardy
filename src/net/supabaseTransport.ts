@@ -2,7 +2,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { PlayerId } from '../shared/types';
 import type { NetMessage, Transport } from './transport';
 
-let client: SupabaseClient | null = null;
+let clientSeq = 0;
 
 /**
  * Reduces whatever was pasted as VITE_SUPABASE_URL to the project origin, so
@@ -53,14 +53,17 @@ async function diagnose(config: { url: string; anonKey: string }): Promise<strin
   return null;
 }
 
-async function getClient(url: string, anonKey: string): Promise<SupabaseClient> {
-  if (!client) {
-    const { createClient } = await import('@supabase/supabase-js');
-    client = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-  }
-  return client;
+/**
+ * A fresh client (and so a fresh socket) per join. A rejoin must not reuse the
+ * old socket: realtime-js hands back an existing channel for the same topic,
+ * and the old one may be stuck after the phone suspended the page.
+ */
+async function newClient(url: string, anonKey: string): Promise<SupabaseClient> {
+  const { createClient } = await import('@supabase/supabase-js');
+  clientSeq += 1;
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: `monopardy-${clientSeq}` },
+  });
 }
 
 /**
@@ -93,42 +96,149 @@ export class SupabaseTransport implements Transport {
     if (/^sb_secret_/.test(this.config.anonKey)) {
       throw new Error('VITE_SUPABASE_ANON_KEY is a secret key. Use the publishable (sb_publishable_...) or anon key.');
     }
-    const supabase = await getClient(this.config.url, this.config.anonKey);
+    await this.join(true);
+  }
+
+  private supabase: SupabaseClient | null = null;
+  private closed = false;
+  private joining: Promise<void> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
+  private reconnectCbs: (() => void)[] = [];
+
+  /**
+   * Opens (or reopens) the room channel. The first join reports setup problems
+   * as errors. After that, any drop (a phone switching apps closes the socket)
+   * is answered by opening a fresh channel, never by giving up: a channel that
+   * failed once does not come back on its own.
+   */
+  private join(first = false): Promise<void> {
+    if (this.joining) return this.joining;
+    this.joining = this.openChannel(first).finally(() => {
+      this.joining = null;
+    });
+    return this.joining;
+  }
+
+  private async openChannel(first: boolean): Promise<void> {
+    const oldClient = this.supabase;
+    this.channel = null;
+    if (oldClient) {
+      // Drop the old socket and everything on it.
+      void oldClient.removeAllChannels().catch(() => undefined).finally(() => oldClient.realtime.disconnect());
+    }
+    const supabase = await newClient(this.config.url, this.config.anonKey);
+    if (this.closed) {
+      supabase.realtime.disconnect();
+      return;
+    }
+    this.supabase = supabase;
     const channel = supabase.channel(`room:${this.roomCode}`, {
       config: { broadcast: { self: false, ack: false }, presence: { key: this.myId } },
     });
     this.channel = channel;
     channel.on('broadcast', { event: 'msg' }, ({ payload }) => {
+      if (this.channel !== channel) return;
       for (const cb of this.messageCbs) cb(payload as NetMessage);
     });
     channel.on('presence', { event: 'sync' }, () => {
+      if (this.channel !== channel) return;
       const ids = Object.keys(channel.presenceState());
       for (const cb of this.peerCbs) cb(ids);
     });
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Could not reach the game server')), 12000);
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const done = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (err) reject(err);
+        else resolve();
+      };
+      const timer = setTimeout(() => {
+        if (first) done(new Error('Could not reach the game server'));
+        else {
+          done();
+          this.scheduleRejoin();
+        }
+      }, 12000);
       channel.subscribe(async (status, err) => {
+        if (this.channel !== channel || this.closed) return;
         if (status === 'SUBSCRIBED') {
-          clearTimeout(timer);
-          await channel.track({ id: this.myId, at: Date.now() });
-          resolve();
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          clearTimeout(timer);
+          // Presence is per connection: track again after every (re)join.
+          this.retries = 0;
+          try {
+            await channel.track({ id: this.myId, at: Date.now() });
+          } catch {
+            /* the next rejoin tracks again */
+          }
+          const wasRejoin = !first || settled;
+          done();
+          if (wasRejoin) for (const cb of this.reconnectCbs) cb();
+          first = false;
+          return;
+        }
+        // CHANNEL_ERROR, TIMED_OUT or CLOSED
+        if (first && !settled) {
+          if (status === 'CLOSED') return;
           const detail = err?.message ? ` (${err.message})` : '';
           console.error('[monopardy] realtime', status, err);
+          this.channel = null;
           void supabase.removeChannel(channel);
           if (status === 'TIMED_OUT') {
-            reject(new Error('Could not reach the game server. Check your connection and try again.'));
+            done(new Error('Could not reach the game server. Check your connection and try again.'));
             return;
           }
-          void diagnose(this.config).then((why) => reject(new Error(
+          void diagnose(this.config).then((why) => done(new Error(
             why ?? `Online play is not available: the realtime server refused the connection${detail}. ` +
               `Server: ${hostOf(this.config.url)}, key: ${keyKind(this.config.anonKey)}. ` +
               'The site owner should check the Supabase keys and Realtime settings (see docs/DEPLOY.md).',
           )));
+          return;
         }
+        console.warn('[monopardy] realtime dropped, rejoining', status);
+        done();
+        this.scheduleRejoin();
       });
     });
+  }
+
+  private scheduleRejoin(delay?: number) {
+    if (this.closed || this.retryTimer) return;
+    const wait = delay ?? Math.min(8000, 500 * 2 ** this.retries);
+    this.retries += 1;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (!this.closed) void this.join().catch(() => this.scheduleRejoin());
+    }, wait);
+  }
+
+  /** True while the channel is joined and the socket is open. */
+  get healthy(): boolean {
+    const ch = this.channel;
+    return !!ch && (ch as unknown as { state?: string }).state === 'joined' && !!this.supabase?.realtime.isConnected();
+  }
+
+  /**
+   * Called when the page comes back to the foreground or the network returns.
+   * A healthy channel just re-tracks presence; anything else is rebuilt now.
+   */
+  refresh(): void {
+    if (this.closed || !this.supabase) return;
+    if (this.healthy) {
+      void this.channel?.track({ id: this.myId, at: Date.now() }).catch(() => undefined);
+      return;
+    }
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    this.retries = 0;
+    void this.join().catch(() => this.scheduleRejoin());
+  }
+
+  onReconnect(cb: () => void): void {
+    this.reconnectCbs.push(cb);
   }
 
   send(msg: NetMessage): void {
@@ -144,13 +254,20 @@ export class SupabaseTransport implements Transport {
   }
 
   close(): void {
+    this.closed = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     const ch = this.channel;
     this.channel = null;
     this.messageCbs = [];
     this.peerCbs = [];
+    this.reconnectCbs = [];
+    const sb = this.supabase;
+    this.supabase = null;
     if (ch) {
       void ch.untrack();
       void ch.unsubscribe();
     }
+    if (sb) setTimeout(() => sb.realtime.disconnect(), 500);
   }
 }

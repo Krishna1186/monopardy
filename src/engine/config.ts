@@ -60,7 +60,7 @@ export const TIMING = {
   buyDecisionMs: 15000,
   rentDecisionMs: 30000, // the rent screen: pay, or pick easy / medium / hard
   chanceIntroMs: 5000,
-  revealMs: 8000, // stamp, then the card flips to the fun fact
+  revealMs: 11500, // stamp (about 1.3 s), then the fun fact stays up for 10 s; the current player can skip
   tradeComposeMs: 60000, // roll timer while the current player builds an offer
   tradeResponseMs: 45000, // each side gets this long to answer an offer or counter
   answerGraceMs: 700, // network allowance after an answer timer runs out

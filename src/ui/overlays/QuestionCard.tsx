@@ -206,7 +206,12 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
       />
       <AnimatePresence mode="wait" initial={false}>
       {flipped && fact ? (
-        <FactBack key="fact" fact={fact} answer={q.options[rev!.correctIndex]} />
+        <FactBack
+          key="fact"
+          fact={fact}
+          answer={q.options[rev!.correctIndex]}
+          onNext={state.currentPlayerId && api.localIds.includes(state.currentPlayerId) ? () => api.dispatch({ type: 'CONTINUE' }) : undefined}
+        />
       ) : (
       <motion.div key="front" className="qcard-face" exit={{ rotateY: 90, opacity: 0.6, transition: { duration: 0.22, ease: 'easeIn' } }}>
       {hidden ? (
@@ -317,7 +322,17 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
 const FLIP_DELAY_MS = 1300;
 
 /** Back of the card after a reveal: the answer and a short fact about it. */
-function FactBack({ fact, answer }: { fact: string; answer?: string }) {
+const FACT_SHOW_S = 10;
+
+function FactBack({ fact, answer, onNext }: { fact: string; answer?: string; onNext?: () => void }) {
+  // The host ends the reveal about 10 s after the flip; count it down here.
+  const [left, setLeft] = useState(FACT_SHOW_S);
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    const start = Date.now();
+    const t = setInterval(() => setLeft(Math.max(0, FACT_SHOW_S - Math.floor((Date.now() - start) / 1000))), 250);
+    return () => clearInterval(t);
+  }, []);
   return (
     <motion.div
       className="qcard-face qcard-fact"
@@ -328,6 +343,20 @@ function FactBack({ fact, answer }: { fact: string; answer?: string }) {
       <div className="fact-head">
         <BulbGlyph />
         <span>Fun fact</span>
+        <span className="fact-left" aria-label={`Closes in ${left} seconds`}>{left}</span>
+        {onNext && (
+          <button
+            type="button"
+            className="btn btn-sm fact-next"
+            disabled={sent}
+            onClick={() => {
+              setSent(true);
+              onNext();
+            }}
+          >
+            Next
+          </button>
+        )}
       </div>
       {answer && (
         <p className="fact-answer">

@@ -204,9 +204,12 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
       return true;
     }
     case 'CONTINUE': {
-      requirePhase(s, 'chance');
+      // Skips the chance card intro, or ends the answer + fun fact reveal early.
+      // Only the player whose turn it is can do it.
+      if (s.phase !== 'chance' && s.phase !== 'reveal') reject(`Not allowed during ${s.phase}`);
       requireCurrent(s, senderId);
-      askChance(ctx);
+      if (s.phase === 'chance') askChance(ctx);
+      else afterReveal(ctx);
       return true;
     }
     case 'RESTART': return restart(ctx, senderId);

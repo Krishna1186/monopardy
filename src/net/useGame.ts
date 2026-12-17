@@ -38,6 +38,8 @@ export interface GameApi {
   msUntil: (deadline: number | null) => number;
   /** host clock minus this device's clock (add to Date.now() to compare with deadlines) */
   clockOffset: number;
+  /** someone in the room runs a newer version of the site */
+  updateAvailable: boolean;
 }
 
 /** Room code from a shared link (?room=CODE), or '' if none. */
@@ -110,7 +112,7 @@ export function inferActor(s: GameState | null, a: Action, localIds: PlayerId[])
 }
 
 const IDLE: ClientSnapshot = {
-  state: null, myId: '', isHost: false, status: 'idle', error: null, notice: null, clockOffset: 0, peers: [],
+  state: null, myId: '', isHost: false, status: 'idle', error: null, notice: null, clockOffset: 0, peers: [], updateAvailable: false,
 };
 
 /**
@@ -193,5 +195,6 @@ export function useGame(): GameApi {
     msUntil,
     /** host clock minus this device's clock */
     clockOffset: snap.clockOffset,
+    updateAvailable: snap.updateAvailable,
   };
 }
