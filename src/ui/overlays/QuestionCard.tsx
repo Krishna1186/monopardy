@@ -55,8 +55,17 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   const q = state.activeQuestion!;
   const byId = (id?: string | null) => state.players.find((p) => p.id === id);
   const answering = byId(q.answeringPlayerId);
-  const canAnswer = !!answering && api.localIds.includes(answering.id) && !q.revealed;
-  const buzzOpen = !answering && !q.revealed && state.buzzerEligible.length > 0;
+  // Every screen opens the question at the same moment (openAt, already in local
+  // time), so a slow connection doesn't hand anyone a head start.
+  const [, setTick] = useState(0);
+  const waiting = !q.revealed && q.openAt !== undefined && Date.now() < q.openAt;
+  useEffect(() => {
+    if (!waiting || q.openAt === undefined) return;
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, q.openAt - Date.now()) + 20);
+    return () => clearTimeout(t);
+  }, [waiting, q.openAt, q.id]);
+  const canAnswer = !waiting && !!answering && api.localIds.includes(answering.id) && !q.revealed;
+  const buzzOpen = !waiting && !answering && !q.revealed && state.buzzerEligible.length > 0;
   const myBuzzers = useMemo(
     () => (buzzOpen ? state.players.filter((p) => state.buzzerEligible.includes(p.id) && api.localIds.includes(p.id)) : []),
     [buzzOpen, state.players, state.buzzerEligible, api.localIds],
@@ -118,15 +127,17 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev]);
 
-  // after the reveal stamp, flip the card over to its fun fact
+  // Keep the answered question up for everyone to read, then flip the card over
+  // to its fun fact at the moment the host set (factAt), on every screen.
   const fact = rev ? q.fact?.trim() : undefined;
+  const flipAt = useMemo(() => (rev ? rev.factAt ?? Date.now() + FLIP_DELAY_MS : 0), [q.id, !!rev, rev?.factAt]);
   const [flipped, setFlipped] = useState(false);
   useEffect(() => {
     setFlipped(false);
     if (!fact) return;
-    const t = setTimeout(() => setFlipped(true), FLIP_DELAY_MS);
+    const t = setTimeout(() => setFlipped(true), Math.max(0, flipAt - Date.now()));
     return () => clearTimeout(t);
-  }, [q.id, !!rev, fact]);
+  }, [q.id, !!rev, fact, flipAt]);
 
   const answer = (i: number) => {
     if (!canAnswer || picked !== null || struck.includes(i)) return;
@@ -209,12 +220,15 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
         <FactBack
           key="fact"
           fact={fact}
+          endsAt={flipAt + FACT_SHOW_S * 1000}
           answer={q.options[rev!.correctIndex]}
           onNext={state.currentPlayerId && api.localIds.includes(state.currentPlayerId) ? () => api.dispatch({ type: 'CONTINUE' }) : undefined}
         />
       ) : (
       <motion.div key="front" className="qcard-face" exit={{ rotateY: 90, opacity: 0.6, transition: { duration: 0.22, ease: 'easeIn' } }}>
-      {hidden ? (
+      {waiting ? (
+        <GetReady openAt={q.openAt!} />
+      ) : hidden ? (
         <HiddenQuestion player={answering!} hotseat={hotseat} />
       ) : (
       <>
@@ -257,6 +271,10 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
               ) : (
                 <>Time is up. Nobody answered.</>
               )}
+            </motion.div>
+          ) : waiting ? (
+            <motion.div key="ready" className="who" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <span className="hint">Question opens for everyone at once...</span>
             </motion.div>
           ) : answering ? (
             <motion.div key={'a' + answering.id} className="who" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
@@ -319,20 +337,22 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   );
 }
 
-const FLIP_DELAY_MS = 1300;
+/** fallback when the host sent no factAt (older host build) */
+const FLIP_DELAY_MS = 5000;
 
 /** Back of the card after a reveal: the answer and a short fact about it. */
 const FACT_SHOW_S = 10;
 
-function FactBack({ fact, answer, onNext }: { fact: string; answer?: string; onNext?: () => void }) {
-  // The host ends the reveal about 10 s after the flip; count it down here.
-  const [left, setLeft] = useState(FACT_SHOW_S);
+function FactBack({ fact, answer, onNext, endsAt }: { fact: string; answer?: string; onNext?: () => void; endsAt: number }) {
+  // The host ends the reveal 10 s after the flip; count it down here.
+  const secs = () => Math.max(0, Math.min(FACT_SHOW_S, Math.ceil((endsAt - Date.now()) / 1000)));
+  const [left, setLeft] = useState(secs);
   const [sent, setSent] = useState(false);
   useEffect(() => {
-    const start = Date.now();
-    const t = setInterval(() => setLeft(Math.max(0, FACT_SHOW_S - Math.floor((Date.now() - start) / 1000))), 250);
+    const t = setInterval(() => setLeft(secs()), 250);
     return () => clearInterval(t);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endsAt]);
   return (
     <motion.div
       className="qcard-face qcard-fact"
@@ -441,6 +461,25 @@ const LockGlyph = () => (
 );
 
 /** Face-down card shown to everyone who is not the one answering. */
+/** Shown on every screen until the question opens, so all players see it together. */
+function GetReady({ openAt }: { openAt: number }) {
+  const [left, setLeft] = useState(() => Math.max(1, Math.ceil((openAt - Date.now()) / 1000)));
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(1, Math.ceil((openAt - Date.now()) / 1000))), 100);
+    return () => clearInterval(t);
+  }, [openAt]);
+  return (
+    <motion.div className="hidden-q get-ready" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.2 }}>
+      <div className="hidden-q-back">
+        <div className="hidden-q-text">
+          <b>Get ready</b>
+          <span>The question appears for everyone in {left}...</span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 function HiddenQuestion({ player, hotseat }: { player: Player; hotseat: boolean }) {
   void hotseat;
   return (

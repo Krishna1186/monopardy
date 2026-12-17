@@ -27,8 +27,8 @@ export const ECONOMY = {
    * further lap the leader starts (compounding). Without it the Start bonus
    * keeps everyone afloat forever; see docs/ECONOMY.md.
    */
-  inflationAfterLap: 5, // rents start rising when the leader starts lap 6
-  inflationPerLap: 0.15,
+  inflationAfterLap: 2, // rents start rising when the leader starts round (lap) 3
+  inflationPerLap: 0.2,
   /**
    * Face-off stakes: the share of rent at stake at each difficulty ("saved").
    * Challenger right, or owner buzzes and is wrong: challenger pays rent - saved.
@@ -60,7 +60,9 @@ export const TIMING = {
   buyDecisionMs: 15000,
   rentDecisionMs: 30000, // the rent screen: pay, or pick easy / medium / hard
   chanceIntroMs: 5000,
-  revealMs: 11500, // stamp (about 1.3 s), then the fun fact stays up for 10 s; the current player can skip
+  factDelayMs: 5000, // the answered question stays up this long before the card flips to its fun fact
+  revealMs: 15000, // 5 s answer, then 10 s fun fact; the current player can skip
+  questionLeadMs: 1200, // a new question is sent this far ahead so every screen shows it at the same moment
   tradeComposeMs: 60000, // roll timer while the current player builds an offer
   tradeResponseMs: 45000, // each side gets this long to answer an offer or counter
   answerGraceMs: 700, // network allowance after an answer timer runs out

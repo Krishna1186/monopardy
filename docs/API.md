@@ -90,7 +90,7 @@ traded tile's owner-win counter.
   `{id, accepted, message}` is set and the phase returns to `rolling`.
 - **chance**: card intro (`state.chance` = `{allPlay, difficulty, reward}`), then
   a question for the lander, or a buzzer for everyone on ALL PLAY cards.
-- **reveal**: `activeQuestion.revealed` and `reveal.message` show the result for 3.2 s.
+- **reveal**: `activeQuestion.revealed` and `reveal.message` show the result for 15 s (5 s on the answer, then the fun fact).
 - **gameover**: `winnerId` is the last player with brain cells.
 
 All deadlines in state are epoch ms on the host's clock; use `msUntil()`.
@@ -120,8 +120,13 @@ docs/QUESTIONS.md.
 
 - The lander's own question (gatekeeper or solo chance): 20 s. Every buzzer
   round (after a miss, ALL PLAY chance, face-offs): 15 s to read and buzz, then
-  3 s to answer. The rent screen (pay or pick a face-off): 30 s. Reveal: 11.5 s
-  (the card flips to the fun fact after about 1.3 s, then 10 s to read). The host allows 0.7 s of
+  3 s to answer. The rent screen (pay or pick a face-off): 30 s. Reveal: 15 s
+  (the answered card stays up 5 s, then flips to the fun fact at
+  `revealed.factAt` on every screen, then 10 s to read).
+- Every question opens 1.2 s after it is set, at `activeQuestion.openAt`. Until
+  then the card shows "Get ready" on every screen and the host rejects BUZZ and
+  ANSWER, so a player whose state arrives first gets no head start. The answer or
+  buzz timer runs from `openAt`. The host allows 0.7 s of
   network grace after an answer timer runs out.
 - A miss is recorded in `activeQuestion.misses` as `{playerId, timedOut}`; the
   option picked is never sent, so buzzers can't see it.

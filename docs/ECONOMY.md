@@ -15,7 +15,7 @@ From the brief: 1500 starting brain cells, 200 for crossing Start, out at 0.
 | Face-off: nobody buzzes | plain rent | |
 | Owner wins | every 3rd correct owner answer on a tile's face-offs (not necessarily in a row) adds 10 % to that tile's rent | From the brief. |
 | Chance | 100 / 150 / 200 by difficulty, 30 % ALL PLAY. On ALL PLAY a wrong answer (or none after buzzing) costs half the reward | Chosen by Krishna. |
-| Brain Fever | from the leader's 6th lap, all rents +15 % for each lap the leader starts | Chosen by Krishna. See below. |
+| Brain Fever | from round 3 (the leader's 3rd lap), all rents +20 % for each round the leader starts | Chosen by Krishna. See below. |
 
 ## Trading
 
@@ -37,9 +37,7 @@ declines.
 With only the rules from the brief, simulated games rarely end: with the new
 rules and no fever, only 7 % of 2-player games and no 4-player games finished
 within 200 rounds. Brain Fever raises every rent once the leading player has
-reached lap 6, so the game always ends. A lap takes about 6
-turns, so this makes for long games; counting rounds of turns instead would cut
-them to about 21 rounds (2 players) and 28 rounds (4 players).
+reached round (lap) 3, by 20 % a round, so the game always ends.
 
 ## Simulation
 
@@ -49,9 +47,9 @@ random difficulty). Bots do not trade. 100 games per table size:
 
 | Players | Rounds (10th / median / 90th pct) | Turns (median) |
 | --- | --- | --- |
-| 2 | 48 / 89 / 142 | 178 |
-| 3 | 81 / 126 / 159 | 322 |
-| 4 | 102 / 137 / 170 | 444 |
+| 2 | 24 / 47 / 78 | 93 |
+| 3 | 44 / 71 / 100 | 194 |
+| 4 | 58 / 87 / 109 | 276 |
 
 A round is every live player taking one turn.
 

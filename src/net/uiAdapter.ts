@@ -36,7 +36,8 @@ export function toUiState(s: GameState, clockOffset = 0): Ui.GameState {
     answeringPlayerId: aq.answeringPlayerId,
     struck: [],
     misses: aq.misses ?? [],
-    revealed: aq.revealed,
+    revealed: aq.revealed ? { ...aq.revealed, factAt: aq.revealed.factAt !== undefined ? local(aq.revealed.factAt) : undefined } : null,
+    openAt: aq.openAt !== undefined ? local(aq.openAt) : undefined,
     fact: aq.revealed ? funFactOf(aq.question.id) ?? undefined : undefined,
   } : null;
 

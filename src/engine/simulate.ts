@@ -36,6 +36,9 @@ export function simulateGame(
   let s: GameState = createGame('SIM', seed);
   const ids = Array.from({ length: players }, (_, i) => `p${i}`);
   const act = (a: Parameters<typeof reduce>[1], by: PlayerId | null) => {
+    // bots read like people: nobody buzzes or answers before the question opens
+    const openAt = s.activeQuestion?.openAt;
+    if ((a.type === 'BUZZ' || a.type === 'ANSWER') && openAt && now < openAt) now = openAt;
     const r = reduce(s, a, by, now);
     if (r.error) throw new Error(`${a.type} by ${by}: ${r.error} (phase ${s.phase})`);
     s = r.state;

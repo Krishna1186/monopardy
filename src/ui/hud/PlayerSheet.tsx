@@ -101,8 +101,8 @@ function RoundStrip({ state }: { state: GameState }) {
           ? <>Brain Fever: all rents <b>x{mult.toFixed(2)}</b> (+{pct}%)</>
           : from
             ? from - round === 1
-              ? <>Brain Fever starts next round: rents +15% every round</>
-              : <>Brain Fever from round {from}: rents +15% every round</>
+              ? <>Brain Fever starts next round: rents +20% every round</>
+              : <>Brain Fever from round {from}: rents +20% every round</>
             : null}
       </span>
     </div>
