@@ -466,5 +466,14 @@ describe('taunts and face-off timing', () => {
     expect(cash(s, 'p1')).toBe(S - reward / 2);
     expect(s.log.at(-1)!.text).toMatch(/lost/);
   });
+  it('the reveal lasts long enough to read the fun fact, and the current player can skip it', () => {
+    let s = landOn(game(), 1);
+    s = run(s, { type: 'ANSWER', choice: right(s) }, 'p0');
+    expect(s.phase).toBe('reveal');
+    expect(s.phaseDeadline).toBe(now + 11500);
+    expect(reduce(s, { type: 'CONTINUE' }, 'p1', now).error).toBeTruthy(); // not their turn
+    s = run(s, { type: 'CONTINUE' }, 'p0');
+    expect(s.phase).toBe('buy');
+  });
 });
 

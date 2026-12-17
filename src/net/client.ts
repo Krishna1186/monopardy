@@ -20,7 +20,12 @@ export interface ClientSnapshot {
   clockOffset: number;
   /** peers currently connected to the channel */
   peers: PlayerId[];
+  /** someone in the room runs a newer build: this page should reload */
+  updateAvailable: boolean;
 }
+
+export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
+const buildTime = (b?: string) => (b && b !== 'dev' ? parseInt(b, 36) : 0);
 
 /** How long a joiner keeps looking for the host. Long, because a phone host that
  * switched apps (e.g. to share the invite on WhatsApp) is suspended until it returns. */
@@ -80,13 +85,25 @@ export class GameClient {
   /** host side: actions already handled, `${cid}:${seq}` -> local time */
   private handled = new Map<string, number>();
   private joinTimer: ReturnType<typeof setInterval> | null = null;
+  private updateAvailable = false;
   private onVisible = () => {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-    // Coming back from the background (iOS suspends the tab): resync with the room.
+    // Coming back from the background (iOS suspends the tab, and may have killed
+    // the socket): make sure the channel is live, then pull the whole state.
     // Ask even as host: someone may have taken over while we were away.
+    // Our own timers were frozen too, so do not mistake that gap for a silent host.
+    this.lastHostMsg = Date.now();
+    this.transport.refresh?.();
     if (this.isHost) this.broadcast();
     this.hello(true);
   };
+  private onResumeEvents = ['visibilitychange', 'focus', 'online', 'pageshow'] as const;
+  private noteBuild(build?: string) {
+    if (!this.updateAvailable && buildTime(build) > buildTime(BUILD_ID)) {
+      this.updateAvailable = true;
+      this.emit();
+    }
+  }
   private snapshot: ClientSnapshot;
   /** Questions anyone in the room has seen in earlier games. */
   readonly history: SeenHistory;
@@ -163,13 +180,21 @@ export class GameClient {
           this.notice = 'Waiting for the host. If they switched apps, ask them to come back to the game.';
           this.emit();
         }
-        this.transport.send({ t: 'hello', from: this.myId });
+        this.transport.send({ t: 'hello', from: this.myId, build: BUILD_ID });
         this.transport.send({ t: 'action', from: this.myId, action: { type: 'JOIN', name: this.myName } });
       };
       knock();
       this.joinTimer = setInterval(knock, JOIN_RETRY_MS);
     }
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
+    if (typeof window !== 'undefined') {
+      for (const ev of this.onResumeEvents) (ev === 'visibilitychange' ? document : window).addEventListener(ev, this.onVisible);
+    }
+    this.transport.onReconnect?.(() => {
+      // The channel dropped and came back: whatever we missed, fetch it now.
+      this.lastHostMsg = Date.now();
+      if (this.isHost) this.broadcast();
+      this.hello(true);
+    });
     this.syncTimer = setInterval(() => this.syncLoop(), 500);
   }
 
@@ -181,7 +206,7 @@ export class GameClient {
       if (now - this.lastBeat >= BEAT_MS) {
         this.lastBeat = now;
         this.transport.send({
-          t: 'beat', from: this.myId, term: this.state.hostTerm ?? 0, version: this.state.version, sentAt: now + this.clockOffset,
+          t: 'beat', from: this.myId, term: this.state.hostTerm ?? 0, version: this.state.version, sentAt: now + this.clockOffset, build: BUILD_ID,
         });
       }
       for (const [k, at] of this.handled) if (now - at > 60000) this.handled.delete(k);
@@ -219,7 +244,7 @@ export class GameClient {
     const now = Date.now();
     if (!force && now - this.lastHello < 1000) return;
     this.lastHello = now;
-    this.transport.send({ t: 'hello', from: this.myId });
+    this.transport.send({ t: 'hello', from: this.myId, build: BUILD_ID });
   }
 
   /** Sends an action as `as` (defaults to me). `as` must be one of localIds. */
@@ -257,7 +282,9 @@ export class GameClient {
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = null;
     this.pending.clear();
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
+    if (typeof window !== 'undefined') {
+      for (const ev of this.onResumeEvents) (ev === 'visibilitychange' ? document : window).removeEventListener(ev, this.onVisible);
+    }
     this.transport.close();
     this.listeners.clear();
     clearSeenLookup(this.history.lookup);
@@ -283,10 +310,12 @@ export class GameClient {
         if (m.cid === this.cid) this.pending.delete(m.seq);
         break;
       case 'hello':
+        this.noteBuild(m.build);
         if (this.isHost && this.state) this.broadcast();
         break;
       case 'beat': {
         if (m.from === this.myId) return;
+        this.noteBuild(m.build);
         const cur = this.state;
         if (cur && m.from === cur.hostId) {
           this.lastHostMsg = Date.now();
@@ -299,6 +328,7 @@ export class GameClient {
       }
       case 'state': {
         if (m.from === this.myId) return;
+        this.noteBuild(m.build);
         const incoming = m.state;
         const cur = this.state;
         if (cur && incoming.hostId === cur.hostId && m.from === cur.hostId) this.lastHostMsg = Date.now();
@@ -413,7 +443,7 @@ export class GameClient {
 
   private broadcast() {
     if (!this.state) return;
-    this.transport.send({ t: 'state', from: this.myId, state: this.state, sentAt: Date.now() + this.clockOffset });
+    this.transport.send({ t: 'state', from: this.myId, state: this.state, sentAt: Date.now() + this.clockOffset, build: BUILD_ID });
   }
 
   private startTicking() {
@@ -456,6 +486,7 @@ export class GameClient {
       notice: this.notice,
       clockOffset: this.clockOffset,
       peers: this.peers,
+      updateAvailable: this.updateAvailable,
     };
   }
 

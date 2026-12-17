@@ -56,7 +56,7 @@ The UI imports `useGame` from `src/ui/game.ts`, which re-exports
 | `BUZZ` | anyone in `buzzerEligible` | `buzzer`, `faceoff` |
 | `BUY` / `PASS` | `pendingBuy.playerId` | `buy` |
 | `PAY_RENT` / `CHALLENGE {difficulty}` | current player | `rent` |
-| `CONTINUE` | current player | `chance` (skip the card intro) |
+| `CONTINUE` | current player | `chance` (skip the card intro), `reveal` (skip the rest of the answer and fun fact) |
 | `PLAN_TRADE` | current player | `rolling`: kept for compatibility; only extends the 60 s timer of a disconnected player |
 | `PROPOSE_TRADE {kind, toId, terms}` | current player | `rolling`, up to 3 offers a turn. `kind` is `swap` or `sell`; `toId` null means a sale to the whole table |
 | `ACCEPT_TRADE` / `REJECT_TRADE` | `trade.awaitingId`, or any other live player for a table sale | `trade` |
@@ -120,7 +120,8 @@ docs/QUESTIONS.md.
 
 - The lander's own question (gatekeeper or solo chance): 20 s. Every buzzer
   round (after a miss, ALL PLAY chance, face-offs): 15 s to read and buzz, then
-  3 s to answer. The rent screen (pay or pick a face-off): 30 s. Reveal: 8 s. The host allows 0.7 s of
+  3 s to answer. The rent screen (pay or pick a face-off): 30 s. Reveal: 11.5 s
+  (the card flips to the fun fact after about 1.3 s, then 10 s to read). The host allows 0.7 s of
   network grace after an answer timer runs out.
 - A miss is recorded in `activeQuestion.misses` as `{playerId, timedOut}`; the
   option picked is never sent, so buzzers can't see it.
@@ -128,4 +129,10 @@ docs/QUESTIONS.md.
   host clock offset (best of the last 30 s of samples), so timers match on every screen.
 - `TAUNT {taunt}`: any player, any phase, ids `[a-z0-9_-]{1,16}`, one per 4 s per
   player ("Slow down"). Sets `player.taunt = {id, seq, at}`; seq goes up each time.
-
+- The Supabase channel is rebuilt on a fresh socket whenever it drops (a phone
+  that switched apps often comes back to a dead socket), and on every return to
+  the foreground (`visibilitychange`, `focus`, `pageshow`, `online`) the client
+  checks the channel and asks for the full state. A resume never counts as host
+  silence.
+- Every `hello`, `state` and `beat` carries the build id. A client that sees a
+  newer build shows a Reload bar, so mixed versions don't play together.

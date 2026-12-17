@@ -221,4 +221,6 @@ export interface GameApi {
   addLocalPlayer?: (name: string) => void;
   /** last rejected action for this browser, e.g. "Not enough brain cells" */
   notice?: string | null;
+  /** someone in the room runs a newer version of the site: offer a reload */
+  updateAvailable?: boolean;
 }

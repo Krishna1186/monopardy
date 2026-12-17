@@ -6,9 +6,9 @@ export type NetMessage =
   | { t: 'action'; from: PlayerId; action: Action; seq?: number; cid?: string }
   | { t: 'ack'; from: PlayerId; cid: string; seq: number }
   /** host heartbeat: lets everyone spot a missed state and request it, and proves the host is alive */
-  | { t: 'beat'; from: PlayerId; term: number; version: number; sentAt: number }
-  | { t: 'state'; from: PlayerId; state: GameState; sentAt: number }
-  | { t: 'hello'; from: PlayerId } // "please send me the current state"
+  | { t: 'beat'; from: PlayerId; term: number; version: number; sentAt: number; build?: string }
+  | { t: 'state'; from: PlayerId; state: GameState; sentAt: number; build?: string }
+  | { t: 'hello'; from: PlayerId; build?: string } // "please send me the current state"
   | { t: 'error'; from: PlayerId; to: PlayerId; message: string }
   /** Recently seen question ids as [id, hours since epoch], so the host can avoid repeats. */
   | { t: 'history'; from: PlayerId; seen: [string, number][] };
@@ -25,5 +25,9 @@ export interface Transport {
   onMessage(cb: (msg: NetMessage) => void): void;
   /** Called with every connected peer id (including this client) whenever it changes. */
   onPeers(cb: (peerIds: PlayerId[]) => void): void;
+  /** The page is back in the foreground (or online again): make sure the channel is live. */
+  refresh?(): void;
+  /** Called after the channel dropped and joined again. */
+  onReconnect?(cb: () => void): void;
   close(): void;
 }

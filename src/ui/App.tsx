@@ -10,6 +10,7 @@ export function App() {
   const screen = !state || room.status === 'idle' ? 'home' : state.phase === 'lobby' ? 'lobby' : 'game';
 
   return (
+    <>
     <AnimatePresence mode="wait">
       <motion.div
         key={screen}
@@ -24,5 +25,12 @@ export function App() {
         {screen === 'game' && <GameScreen api={api} />}
       </motion.div>
     </AnimatePresence>
+    {api.updateAvailable && (
+      <div className="update-bar" role="status">
+        <span>A newer version is out. Reload to stay in sync, then rejoin with the same code.</span>
+        <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>Reload</button>
+      </div>
+    )}
+    </>
   );
 }

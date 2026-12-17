@@ -451,6 +451,8 @@
   gap: 8px;
 }
 .fact-head { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 800; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #8a6418; }
+.fact-left { margin-left: auto; min-width: 26px; height: 26px; display: grid; place-items: center; border-radius: 999px; background: rgba(138, 100, 24, 0.12); font-size: 13px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.fact-next { letter-spacing: 0.02em; text-transform: none; }
 .fact-answer { margin: 0; font-size: 15px; color: #5d6b5f; }
 .fact-answer b { color: #1f7a52; font-weight: 800; margin-left: 4px; }
 .fact-text { margin: 0; font-size: 18px; line-height: 1.5; font-weight: 500; color: var(--ink); text-wrap: pretty; }
