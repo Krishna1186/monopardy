@@ -4,6 +4,7 @@ import type { GameApi } from '../contract';
 import { Brain } from '../components/Brain';
 import { swatch } from '../theme';
 import { BrainStudio } from './BrainStudio';
+import { InviteCard } from './InviteCard';
 import './screens.css';
 
 const RULES: [string, string][] = [
@@ -17,22 +18,11 @@ const RULES: [string, string][] = [
 export function LobbyScreen({ api }: { api: GameApi }) {
   const { state, room, isHost } = api;
   const [local, setLocal] = useState('');
-  const [copied, setCopied] = useState(false);
   const [side, setSide] = useState<'brain' | 'rules'>('brain');
   if (!state) return null;
   const players = state.players;
   const seats = Array.from({ length: 4 }, (_, i) => players[i] ?? null);
   const canStart = isHost && players.length >= 2;
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(room.inviteLink || room.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {
-      /* clipboard blocked: code stays visible */
-    }
-  };
 
   return (
     <div className="screen">
@@ -40,16 +30,9 @@ export function LobbyScreen({ api }: { api: GameApi }) {
         <motion.section className="panel lobby-main" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
           <div className="lobby-head">
             <h2>Game lobby</h2>
-            <div className="room-code">
-              <div>
-                <small>Room code</small>
-                <span>{room.code}</span>
-              </div>
-              <button className="btn btn-sm btn-cream" onClick={copy} type="button">
-                {copied ? 'Link copied' : 'Copy invite link'}
-              </button>
-            </div>
+            <span className="lobby-count">{players.length} / 4</span>
           </div>
+          <InviteCard room={room} hostName={players.find((p) => p.isHost)?.name} />
 
           <div className="seats">
             {seats.map((p, i) => (
@@ -77,7 +60,8 @@ export function LobbyScreen({ api }: { api: GameApi }) {
                   </motion.div>
                 ) : (
                   <motion.div key={`empty-${i}`} className="seat empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                    Waiting for a player
+                    <span className="seat-empty-dot" />
+                <span>Open seat</span>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -85,6 +69,8 @@ export function LobbyScreen({ api }: { api: GameApi }) {
           </div>
 
           {api.addLocalPlayer && players.length < 4 && (
+            <details className="hotseat-wrap">
+              <summary>Playing on one device? Add a player here</summary>
             <form
               className="hotseat"
               onSubmit={(e) => {
@@ -93,17 +79,18 @@ export function LobbyScreen({ api }: { api: GameApi }) {
                 setLocal('');
               }}
             >
-              <input className="field" placeholder="Add a player on this device" maxLength={16} value={local} onChange={(e) => setLocal(e.target.value)} />
+              <input className="field" placeholder="Their name" maxLength={16} value={local} onChange={(e) => setLocal(e.target.value)} />
               <button className="btn btn-sm btn-green" type="submit">Add</button>
             </form>
+            </details>
           )}
 
           <div className="lobby-foot">
             <button className="btn btn-ghost btn-sm" type="button" onClick={api.leave}>Leave</button>
-            <span className="grow hint">
+            <span className="hint lobby-hint">
               {isHost
                 ? players.length < 2
-                  ? 'Share the code. You need at least 2 players.'
+                  ? 'Invite at least one friend to start.'
                   : `${players.length} of 4 players ready.`
                 : 'Waiting for the host to start.'}
             </span>
