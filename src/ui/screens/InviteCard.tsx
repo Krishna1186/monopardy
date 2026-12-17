@@ -4,13 +4,13 @@ import type { Room } from '../contract';
 
 /**
  * Room code plus invite actions. On phones "Share invite" opens the native
- * share sheet (WhatsApp, Messages, Telegram...). Where that is not available
- * it falls back to copying the link, and a WhatsApp button is always offered.
+ * share sheet (WhatsApp, Messages, Telegram...) with "Join Monopardy: <link>".
+ * Where that is not available it copies the link instead.
  */
-export function InviteCard({ room, hostName }: { room: Room; hostName?: string }) {
+export function InviteCard({ room }: { room: Room }) {
   const [toast, setToast] = useState<string | null>(null);
   const link = room.inviteLink || `${window.location.origin}/?room=${room.code}`;
-  const text = `${hostName ? `${hostName} invited you to` : 'Join me for'} a game of Monopardy. Room ${room.code}`;
+  const message = `Join Monopardy: ${link}`;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const flash = (t: string) => {
@@ -30,14 +30,13 @@ export function InviteCard({ room, hostName }: { room: Room; hostName?: string }
   const share = async () => {
     if (!canShare) return copy();
     try {
-      await navigator.share({ title: 'Monopardy', text, url: link });
+      // link goes in the text only: some apps (WhatsApp) print text and url twice otherwise
+      await navigator.share({ text: message });
     } catch (e) {
       // AbortError means the player closed the sheet; anything else, fall back to copying
       if ((e as DOMException)?.name !== 'AbortError') void copy();
     }
   };
-
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}`;
 
   return (
     <div className="invite">
@@ -49,9 +48,6 @@ export function InviteCard({ room, hostName }: { room: Room; hostName?: string }
         <button className="btn btn-sm invite-share" type="button" onClick={share}>
           <ShareGlyph /> {canShare ? 'Share invite' : 'Copy invite link'}
         </button>
-        <a className="btn btn-sm btn-green invite-wa" href={whatsapp} target="_blank" rel="noreferrer" aria-label="Invite on WhatsApp">
-          <ChatGlyph /> WhatsApp
-        </a>
         {canShare && (
           <button className="icon-btn invite-copy" type="button" onClick={copy} aria-label="Copy invite link" title="Copy invite link">
             <CopyGlyph />
@@ -74,14 +70,6 @@ function ShareGlyph() {
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M12 15V3M7 8l5-5 5 5" />
       <path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
-    </svg>
-  );
-}
-function ChatGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden>
-      <path d="M4 20l1.4-4A8 8 0 1112 20a8 8 0 01-4-1.1L4 20z" />
-      <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 01-1.8-1.8l.8-1-1-2L9 9.5z" fill="currentColor" stroke="none" />
     </svg>
   );
 }

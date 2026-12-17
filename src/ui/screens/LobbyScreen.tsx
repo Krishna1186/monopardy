@@ -32,7 +32,7 @@ export function LobbyScreen({ api }: { api: GameApi }) {
             <h2>Game lobby</h2>
             <span className="lobby-count">{players.length} / 4</span>
           </div>
-          <InviteCard room={room} hostName={players.find((p) => p.isHost)?.name} />
+          <InviteCard room={room} />
 
           <div className="seats">
             {seats.map((p, i) => (
