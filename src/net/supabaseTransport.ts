@@ -32,6 +32,15 @@ export class SupabaseTransport implements Transport {
   ) {}
 
   async connect(): Promise<void> {
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/i.test(this.config.url)) {
+      // Custom domains are fine too, but most broken setups paste the dashboard URL here.
+      if (/supabase\.com\/dashboard/i.test(this.config.url)) {
+        throw new Error('VITE_SUPABASE_URL is the dashboard link. Use the Project URL (https://<ref>.supabase.co).');
+      }
+    }
+    if (/^sb_secret_/.test(this.config.anonKey)) {
+      throw new Error('VITE_SUPABASE_ANON_KEY is a secret key. Use the publishable (sb_publishable_...) or anon key.');
+    }
     const supabase = await getClient(this.config.url, this.config.anonKey);
     const channel = supabase.channel(`room:${this.roomCode}`, {
       config: { broadcast: { self: false, ack: false }, presence: { key: this.myId } },
@@ -46,14 +55,22 @@ export class SupabaseTransport implements Transport {
     });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Could not reach the game server')), 12000);
-      channel.subscribe(async (status) => {
+      channel.subscribe(async (status, err) => {
         if (status === 'SUBSCRIBED') {
           clearTimeout(timer);
           await channel.track({ id: this.myId, at: Date.now() });
           resolve();
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           clearTimeout(timer);
-          reject(new Error('Realtime connection failed'));
+          const detail = err?.message ? ` (${err.message})` : '';
+          console.error('[monopardy] realtime', status, err);
+          void supabase.removeChannel(channel);
+          reject(new Error(
+            status === 'TIMED_OUT'
+              ? 'Could not reach the game server. Check your connection and try again.'
+              : `Online play is not available: the realtime server refused the connection${detail}. ` +
+                'The site owner should check the Supabase keys and Realtime settings (see docs/DEPLOY.md).',
+          ));
         }
       });
     });

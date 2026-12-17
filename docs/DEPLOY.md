@@ -123,3 +123,10 @@ instructions. No code change is needed.
 | Refreshing a page like `/room/ABCD` gives 404 | `vercel.json` rewrites must be present; it routes all non-asset paths to `index.html`. |
 | Vercel build fails on `npm ci` | `package-lock.json` is out of date. Run `npm install` locally and commit the lockfile. |
 | Host closes their tab and the game freezes | Expected: the room creator's browser runs the game. Keep the host's tab open for the whole game. |
+
+## Troubleshooting "Online play is not available" / "Realtime connection failed"
+
+1. **Realtime public access.** Supabase dashboard -> Project Settings -> Realtime: turn **Allow public access** on. Monopardy uses public Broadcast/Presence channels and no Supabase login, so private-only mode refuses every room.
+2. **Env var values.** `VITE_SUPABASE_URL` must be the Project URL (`https://<ref>.supabase.co`), not the dashboard link. `VITE_SUPABASE_ANON_KEY` must be the publishable key (`sb_publishable_...`) or the legacy `anon` key, never a secret/service_role key. No quotes or spaces.
+3. **Redeploy.** Vite bakes env vars in at build time: after adding or changing them, redeploy in Vercel (Deployments -> ... -> Redeploy), and make sure they are set for the Production environment.
+4. **Paused project.** Free Supabase projects pause after a week without use; restore it from the dashboard.
