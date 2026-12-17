@@ -75,8 +75,8 @@ traded tile's owner-win counter.
 - **moving**: `lastMove.path` lists every tile hopped, `lastMove.id` changes per move.
   Deadline = 1100 ms dice + 380 ms per hop + 1100 ms zoom.
 - **question**: gatekeeper (unowned tile) or a chance question. Wrong answer or
-  timeout on a gatekeeper opens **buzzer** to the other players with the wrong
-  option in `struckOptions`. First buzzer answers; a right answer leads to **buy**.
+  timeout on a gatekeeper opens **buzzer** to the other players (the wrong pick
+  is not shown). First buzzer answers; a right answer leads to **buy**.
 - **rent**: `rentQuote` holds base, group bonus, streak bonus, Brain Fever bonus
   (from `state.lap`, the leader's lap; each player has `laps` completed),
   the total, and what each face-off difficulty costs if won or lost.
