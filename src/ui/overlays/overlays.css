@@ -415,3 +415,28 @@
 }
 .gameover { overflow-y: auto; padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); }
 .diff-risk { font-size: 11.5px; font-weight: 600; opacity: 0.85; line-height: 1.2; text-align: center; }
+
+/* question hidden from players who are not answering */
+.hidden-q { order: 2; padding: 14px 22px 6px; perspective: 800px; }
+.hidden-q-back {
+  display: flex; align-items: center; gap: 18px;
+  padding: 18px 20px; border-radius: 16px; min-height: 170px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 10px, transparent 10px 20px),
+    linear-gradient(160deg, #1f7a52, #0f5132);
+  box-shadow: inset 0 0 0 4px #f6efd9, inset 0 0 0 6px rgba(23, 61, 43, 0.3);
+  color: var(--cream);
+}
+.hidden-q-text { display: flex; flex-direction: column; gap: 6px; }
+.hidden-q-text b { font-family: var(--font-display); font-weight: 800; font-size: 24px; line-height: 1.1; }
+.hidden-q-text span { font-size: 14.5px; color: var(--green-100); opacity: 0.9; }
+.dots i { font-style: normal; animation: dot-blink 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: 0.2s; }
+.dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot-blink { 0%, 60%, 100% { opacity: 0.2; } 30% { opacity: 1; } }
+@media (max-width: 699px) {
+  .hidden-q { padding: 10px 12px 12px; }
+  .hidden-q-back { min-height: 130px; padding: 14px; gap: 12px; }
+  .hidden-q-text b { font-size: 20px; }
+  .hidden-q-text span { font-size: 13px; }
+}

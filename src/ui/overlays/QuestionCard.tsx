@@ -64,6 +64,9 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   const hotseat = api.localIds.length > 1;
   const [picked, setPicked] = useState<number | null>(null);
   const struck = q.struck ?? [];
+  // Only the player answering sees the question; everyone else waits until
+  // the buzzers open or the answer is revealed.
+  const hidden = !!answering && !api.localIds.includes(answering.id) && !q.revealed;
 
   // Stamp feedback. The engine passes a miss straight on to the buzzers with no
   // reveal beat, so a miss is detected here: the answerer cleared and a new option
@@ -184,8 +187,12 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
         buzzOpen={buzzOpen}
         myBuzzers={myBuzzers}
         localIds={api.localIds}
-        revealed={!!rev}
+        revealed={!!rev || hidden}
       />
+      {hidden ? (
+        <HiddenQuestion player={answering!} hotseat={hotseat} />
+      ) : (
+      <>
       <p className="qcard-prompt">{q.prompt}</p>
       <div className="options">
         {q.options.map((o, i) => (
@@ -207,6 +214,8 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
           </motion.button>
         ))}
       </div>
+      </>
+      )}
 
       <div className="qcard-foot">
         <AnimatePresence mode="wait">
@@ -340,3 +349,24 @@ const LockGlyph = () => (
     <path d="M8 11V8a4 4 0 018 0v3" />
   </svg>
 );
+
+/** Face-down card shown to everyone who is not the one answering. */
+function HiddenQuestion({ player, hotseat }: { player: Player; hotseat: boolean }) {
+  void hotseat;
+  return (
+    <motion.div className="hidden-q" initial={{ opacity: 0, rotateX: -30 }} animate={{ opacity: 1, rotateX: 0 }} transition={{ duration: 0.35 }}>
+      <div className="hidden-q-back">
+        <motion.div animate={{ y: [0, -6, 0], rotate: [0, -3, 3, 0] }} transition={{ repeat: Infinity, duration: 1.6, ease: 'easeInOut' }}>
+          <Brain color={player.color} look={player.look} size={72} mood="think" />
+        </motion.div>
+        <div className="hidden-q-text">
+          <b>
+            {player.name} is answering
+            <span className="dots"><i>.</i><i>.</i><i>.</i></span>
+          </b>
+          <span>The question stays hidden. If they miss, buzzers open and you'll see it.</span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
