@@ -1,5 +1,5 @@
 import type {
-  ActionResult, AnyAction, Difficulty, GameEvent, GameState, LogEntry, Player, PlayerId, RentQuote, Reveal,
+  ActionResult, AnyAction, Difficulty, GameEvent, GameState, LogEntry, Player, PlayerId, RentQuote, Reveal, Trade, TradeTerms,
 } from '../shared/types';
 import { BOARD_SIZE, ECONOMY, PLAYER_COLORS, TIMING, buildBoard } from './config';
 import { correctIndexOf, drawChanceQuestion, drawTileQuestion } from './questions';
@@ -36,12 +36,17 @@ export function createGame(roomId: string, seed: number): GameState {
     rentDeadline: null,
     faceoff: null,
     chance: null,
+    trade: null,
+    lastTradeResult: null,
     reveal: null,
     phaseDeadline: null,
     winnerId: null,
     log: [],
     internal: {
       rngState: seed >>> 0,
+      tradeSeq: 0,
+      tradesThisTurn: 0,
+      tradePlans: 0,
       usedQuestions: [],
       next: null,
       logSeq: 0,
@@ -88,10 +93,8 @@ export function getRentQuote(state: GameState, tileIndex: number): RentQuote | n
   const inflationBonus = total - withStreak;
   const challenge = {} as RentQuote['challenge'];
   for (const d of ['easy', 'medium', 'hard'] as const) {
-    challenge[d] = {
-      ifWin: round5(total * ECONOMY.faceoffWinShare[d]),
-      ifLose: round5(total * ECONOMY.faceoffLossMultiplier[d]),
-    };
+    const saved = round5(total * ECONOMY.faceoffStake[d]);
+    challenge[d] = { saved, ifWin: total - saved, ifLose: total + saved, ownerMissPays: saved };
   }
   return { tileIndex, ownerId: tile.ownerId, base, groupBonus, streakBonus, inflationBonus, total, challenge };
 }
@@ -163,6 +166,25 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
     }
     case 'START': return start(ctx, senderId);
     case 'CUSTOMIZE': return customize(ctx, senderId, action.color, action.look);
+    case 'PROPOSE_TRADE': return proposeTrade(ctx, senderId, action.kind, action.toId, action.terms);
+    case 'ACCEPT_TRADE': return acceptTrade(ctx, senderId);
+    case 'REJECT_TRADE': return rejectTrade(ctx, senderId);
+    case 'COUNTER_TRADE': return counterTrade(ctx, senderId, action.terms);
+    case 'PLAN_TRADE': {
+      requirePhase(s, 'rolling');
+      requireCurrent(s, senderId);
+      if (s.internal.tradesThisTurn >= ECONOMY.maxTradesPerTurn) reject('No more offers this turn');
+      if (s.internal.tradePlans > s.internal.tradesThisTurn) return false;
+      s.internal.tradePlans += 1;
+      s.phaseDeadline = Math.max(s.phaseDeadline ?? 0, ctx.now + TIMING.tradeComposeMs);
+      return true;
+    }
+    case 'CANCEL_TRADE': {
+      requirePhase(s, 'trade');
+      if (senderId !== s.trade!.fromId) reject('Only the proposer can withdraw');
+      endTrade(ctx, false, `${getPlayer(s, senderId)?.name ?? 'Proposer'} withdrew the offer`);
+      return true;
+    }
     case 'CONTINUE': {
       requirePhase(s, 'chance');
       requireCurrent(s, senderId);
@@ -375,6 +397,10 @@ function startTurn(ctx: Ctx, playerId: PlayerId) {
   const { s } = ctx;
   clearTransient(s);
   s.currentPlayerId = playerId;
+  s.trade = null;
+  s.lastTradeResult = null;
+  s.internal.tradesThisTurn = 0;
+  s.internal.tradePlans = 0;
   // A disconnected player's turn auto-rolls quickly so the game keeps moving.
   const connected = getPlayer(s, playerId)?.connected ?? true;
   setPhase(ctx, 'rolling', ctx.now + (connected ? ROLL_TIMEOUT_MS : DISCONNECTED_ROLL_MS));
@@ -619,6 +645,7 @@ function buy(ctx: Ctx, playerId: PlayerId, tileIndex: number) {
   p.brainCells -= tile.price;
   tile.ownerId = p.id;
   tile.streak = 0;
+  tile.ownerCorrect = 0;
   tile.rentMultiplier = 1;
   tile.rentBumps = 0;
   log(ctx, { type: 'bought', playerId: p.id, tileIndex, price: tile.price });
@@ -648,6 +675,7 @@ function eliminate(ctx: Ctx, id: PlayerId) {
     if (t.ownerId === id) {
       t.ownerId = null;
       t.streak = 0;
+      t.ownerCorrect = 0;
       t.rentMultiplier = 1;
       t.rentBumps = 0;
     }
@@ -683,9 +711,7 @@ function challenge(ctx: Ctx, difficulty: Difficulty) {
 
 /**
  * Settles a face-off. `answererId` buzzed first and chose `choice` (-1 = ran
- * out of time); null means nobody buzzed. A right answer wins for the
- * answerer, a wrong one hands the win to the other player, and silence
- * means the owner holds the tile.
+ * out of time); null means nobody buzzed. See ECONOMY.faceoffStake.
  */
 function resolveFaceoff(ctx: Ctx, answererId: PlayerId | null, choice: number) {
   const { s } = ctx;
@@ -693,42 +719,193 @@ function resolveFaceoff(ctx: Ctx, answererId: PlayerId | null, choice: number) {
   const aq = s.activeQuestion!;
   const correctIndex = correctIndexOf(aq.question);
   const correct = answererId !== null && choice === correctIndex;
-  let winnerId: PlayerId;
-  if (answererId === null) winnerId = f.ownerId;
-  else if (correct) winnerId = answererId;
-  else winnerId = answererId === f.challengerId ? f.ownerId : f.challengerId;
-  const challengerWins = winnerId === f.challengerId;
+  const stakes = f.quote.challenge[f.difficulty];
+  const ownerAnswered = answererId === f.ownerId;
   const tile = s.tiles[f.tileIndex];
-  const amount = challengerWins ? f.quote.challenge[f.difficulty].ifWin : f.quote.challenge[f.difficulty].ifLose;
+  const cName = getPlayer(s, f.challengerId)?.name ?? 'Challenger';
+  const oName = getPlayer(s, f.ownerId)?.name ?? 'Owner';
+
+  let rent: number;
+  let refund = 0;
+  let winnerId: PlayerId;
+  let message: string;
+  if (answererId === null) {
+    rent = f.quote.total;
+    winnerId = f.ownerId;
+    message = `Nobody buzzed. ${cName} pays the usual ${rent}`;
+  } else if (!ownerAnswered && correct) {
+    rent = stakes.ifWin;
+    winnerId = f.challengerId;
+    message = rent === 0 ? `${cName} wins the face-off and pays nothing` : `${cName} wins the face-off and pays ${rent}`;
+  } else if (!ownerAnswered) {
+    rent = stakes.ifLose;
+    winnerId = f.ownerId;
+    message = `${cName} missed and pays ${rent}`;
+  } else if (correct) {
+    rent = stakes.ifLose;
+    winnerId = f.ownerId;
+    message = `${oName} defends the tile. ${cName} pays ${rent}`;
+  } else {
+    rent = stakes.ifWin;
+    refund = stakes.ownerMissPays;
+    winnerId = f.challengerId;
+    message = `${oName} missed. ${cName} pays ${rent} and gets ${refund} from ${oName}`;
+  }
 
   if (answererId !== null) log(ctx, { type: 'answer', playerId: answererId, correct });
-  if (challengerWins) {
-    tile.streak = 0;
-  } else if (answererId !== null) {
-    // An owner win counts towards the streak only when the question was actually played.
-    tile.streak += 1;
-    if (tile.streak >= ECONOMY.streakLength) {
+  if (ownerAnswered && correct) {
+    tile.ownerCorrect += 1;
+    tile.streak = tile.ownerCorrect % ECONOMY.streakLength;
+    if (tile.ownerCorrect % ECONOMY.streakLength === 0) {
       tile.rentMultiplier = Math.round(tile.rentMultiplier * (1 + ECONOMY.streakIncrease) * 1000) / 1000;
       tile.rentBumps += 1;
-      tile.streak = 0;
       log(ctx, { type: 'streakBonus', tileIndex: tile.index, multiplier: tile.rentMultiplier });
     }
   }
-  const paid = amount > 0 ? transfer(ctx, f.challengerId, f.ownerId, amount) : 0;
-  log(ctx, { type: 'faceoffResult', challengerId: f.challengerId, ownerId: f.ownerId, winnerId, difficulty: f.difficulty, paid });
-  const cName = getPlayer(s, f.challengerId)?.name ?? 'Challenger';
-  const oName = getPlayer(s, f.ownerId)?.name ?? 'Owner';
-  const message = challengerWins
-    ? (paid === 0 ? `${cName} wins the face-off and pays nothing` : `${cName} wins the face-off and pays ${paid}`)
-    : answererId === null
-      ? `Nobody buzzed. ${oName} holds the tile and ${cName} pays ${paid}`
-      : `${oName} defends the tile. ${cName} pays ${paid}`;
+  const paid = rent > 0 ? transfer(ctx, f.challengerId, f.ownerId, rent) : 0;
+  if (refund > 0 && !getPlayer(s, f.ownerId)!.eliminated && !getPlayer(s, f.challengerId)!.eliminated) {
+    transfer(ctx, f.ownerId, f.challengerId, refund);
+  }
+  log(ctx, { type: 'faceoffResult', challengerId: f.challengerId, ownerId: f.ownerId, winnerId, difficulty: f.difficulty, paid, refund });
   const answers = answererId === null ? [] : [{ playerId: answererId, choice, correct }];
-  // Show the answerer's pick on the card, even when the win went to the other player.
   showReveal(ctx, correctIndex, answers, winnerId, message, { kind: 'endTurn' });
   if (aq.revealed && answererId !== null) {
     aq.revealed = { correctIndex, chosenIndex: choice >= 0 ? choice : null, byPlayerId: answererId, correct };
   }
+  if (s.phase === 'gameover') return;
+}
+
+/* ---------------------------- trading ---------------------------- */
+
+function cleanTerms(t: TradeTerms): TradeTerms {
+  const ints = (xs: unknown) => (Array.isArray(xs) ? [...new Set(xs.filter((x) => Number.isInteger(x)) as number[])] : []);
+  const cash = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.round(x)) : 0);
+  return { giveTiles: ints(t?.giveTiles), giveCash: cash(t?.giveCash), wantTiles: ints(t?.wantTiles), wantCash: cash(t?.wantCash) };
+}
+
+/** Throws unless `fromId` can give, and `toId` (when known) can give, everything in the terms. */
+function checkTerms(s: GameState, kind: Trade['kind'], fromId: PlayerId, toId: PlayerId | null, t: TradeTerms) {
+  if (t.giveTiles.length + t.wantTiles.length === 0) reject('A trade needs at least one tile');
+  if (t.giveCash > 0 && t.wantCash > 0) reject('Only one side should add cash');
+  if (kind === 'sell' && (t.giveTiles.length === 0 || t.wantTiles.length > 0 || t.giveCash > 0)) {
+    reject('A sale offers your tiles for cash');
+  }
+  for (const i of t.giveTiles) if (s.tiles[i]?.ownerId !== fromId) reject('You can only offer your own tiles');
+  const from = getPlayer(s, fromId)!;
+  if (t.giveCash >= from.brainCells && t.giveCash > 0) reject('Not enough brain cells for that offer');
+  if (toId) {
+    for (const i of t.wantTiles) if (s.tiles[i]?.ownerId !== toId) reject('You can only ask for their tiles');
+  } else if (t.wantTiles.length > 0) {
+    reject('Pick a player to ask for their tiles');
+  }
+}
+
+function proposeTrade(ctx: Ctx, senderId: PlayerId | null, kind: Trade['kind'], toId: PlayerId | null, raw: TradeTerms): boolean {
+  const { s } = ctx;
+  requirePhase(s, 'rolling');
+  requireCurrent(s, senderId);
+  if (kind !== 'swap' && kind !== 'sell') reject('Unknown trade');
+  if (s.internal.tradesThisTurn >= ECONOMY.maxTradesPerTurn) reject('No more offers this turn');
+  if (toId !== null) {
+    const to = getPlayer(s, toId);
+    if (!to || to.eliminated || to.id === senderId) reject('Pick another player');
+  } else if (kind === 'swap') {
+    reject('Pick who to swap with');
+  }
+  const terms = cleanTerms(raw);
+  checkTerms(s, kind, senderId!, toId, terms);
+  s.internal.tradeSeq += 1;
+  s.internal.tradesThisTurn += 1;
+  const deadline = ctx.now + TIMING.tradeResponseMs;
+  s.trade = {
+    id: s.internal.tradeSeq, kind, fromId: senderId!, toId, terms, counters: 0, lastBy: senderId!,
+    awaitingId: toId, declinedBy: [], deadline,
+  };
+  s.lastTradeResult = null;
+  log(ctx, { type: 'tradeOffer', fromId: senderId!, toId, kind });
+  setPhase(ctx, 'trade', deadline);
+  return true;
+}
+
+function canRespond(s: GameState, t: Trade, id: PlayerId | null): boolean {
+  if (!id) return false;
+  if (t.awaitingId) return t.awaitingId === id;
+  const p = getPlayer(s, id);
+  return !!p && !p.eliminated && p.id !== t.fromId && !t.declinedBy.includes(id);
+}
+
+function acceptTrade(ctx: Ctx, senderId: PlayerId | null): boolean {
+  const { s } = ctx;
+  requirePhase(s, 'trade');
+  const t = s.trade!;
+  if (!canRespond(s, t, senderId)) reject('This offer is not waiting on you');
+  const otherId = t.toId ?? senderId!;
+  checkTerms(s, t.kind, t.fromId, otherId, t.terms);
+  const other = getPlayer(s, otherId)!;
+  if (t.terms.wantCash > 0 && t.terms.wantCash >= other.brainCells) reject('Not enough brain cells to accept');
+  // Swap hands.
+  for (const i of t.terms.giveTiles) moveTile(s, i, otherId);
+  for (const i of t.terms.wantTiles) moveTile(s, i, t.fromId);
+  const from = getPlayer(s, t.fromId)!;
+  from.brainCells += t.terms.wantCash - t.terms.giveCash;
+  other.brainCells += t.terms.giveCash - t.terms.wantCash;
+  log(ctx, { type: 'trade', fromId: t.fromId, toId: otherId, terms: t.terms });
+  endTrade(ctx, true, `${from.name} and ${other.name} made a deal`);
+  return true;
+}
+
+/** Ownership changes hands; rent level is kept, the 3-correct counter restarts. */
+function moveTile(s: GameState, index: number, to: PlayerId) {
+  const tile = s.tiles[index];
+  tile.ownerId = to;
+  tile.ownerCorrect = 0;
+  tile.streak = 0;
+}
+
+function rejectTrade(ctx: Ctx, senderId: PlayerId | null): boolean {
+  const { s } = ctx;
+  requirePhase(s, 'trade');
+  const t = s.trade!;
+  if (!canRespond(s, t, senderId)) reject('This offer is not waiting on you');
+  const name = getPlayer(s, senderId)?.name ?? 'They';
+  if (t.awaitingId) {
+    endTrade(ctx, false, `${name} turned the offer down`);
+    return true;
+  }
+  t.declinedBy.push(senderId!);
+  const others = alivePlayers(s).filter((p) => p.id !== t.fromId);
+  if (others.every((p) => t.declinedBy.includes(p.id))) endTrade(ctx, false, 'Nobody took the offer');
+  return true;
+}
+
+function counterTrade(ctx: Ctx, senderId: PlayerId | null, raw: TradeTerms): boolean {
+  const { s } = ctx;
+  requirePhase(s, 'trade');
+  const t = s.trade!;
+  if (!t.toId || t.awaitingId !== senderId) reject('This offer is not waiting on you');
+  if (t.counters >= ECONOMY.maxTradeCounters) reject('No more counter-offers: accept or decline');
+  const terms = cleanTerms(raw);
+  checkTerms(s, t.kind === 'sell' && terms.wantTiles.length > 0 ? 'swap' : t.kind, t.fromId, t.toId, terms);
+  // The side paying cash must be able to afford it.
+  const other = getPlayer(s, t.toId)!;
+  if (terms.wantCash > 0 && terms.wantCash >= other.brainCells) reject(`${other.name} cannot afford that`);
+  t.terms = terms;
+  if (t.kind === 'sell' && terms.wantTiles.length > 0) t.kind = 'swap';
+  t.counters += 1;
+  t.lastBy = senderId!;
+  t.awaitingId = senderId === t.fromId ? t.toId : t.fromId;
+  t.deadline = ctx.now + TIMING.tradeResponseMs;
+  ctx.s.phaseDeadline = t.deadline;
+  return true;
+}
+
+function endTrade(ctx: Ctx, accepted: boolean, message: string) {
+  const { s } = ctx;
+  const t = s.trade!;
+  s.lastTradeResult = { id: t.id, accepted, message };
+  if (!accepted) log(ctx, { type: 'tradeEnded', fromId: t.fromId, reason: message });
+  s.trade = null;
+  setPhase(ctx, 'rolling', ctx.now + ROLL_TIMEOUT_MS);
 }
 
 /* ---------------------------- timers ---------------------------- */
@@ -749,6 +926,12 @@ function tick(ctx: Ctx): boolean {
       return true;
     }
     case 'rent': payRent(ctx); return true;
+    case 'trade': {
+      const t = s.trade!;
+      const who = t.awaitingId ? getPlayer(s, t.awaitingId)?.name ?? 'They' : 'Nobody';
+      endTrade(ctx, false, t.awaitingId ? `${who} did not answer in time` : 'Nobody took the offer');
+      return true;
+    }
     case 'faceoff': {
       const who = s.activeQuestion!.answeringPlayerId;
       resolveFaceoff(ctx, who, -1);
@@ -777,11 +960,23 @@ function describe(s: GameState, e: GameEvent): { text: string; playerId?: Player
     case 'rentPaid': return { text: `${n(e.from)} paid ${e.amount} rent to ${n(e.to)}`, playerId: e.from, tone: 'loss' };
     case 'faceoffResult': return {
       text: e.winnerId === e.challengerId
-        ? `${n(e.challengerId)} beat ${n(e.ownerId)} in a ${e.difficulty} face-off and paid ${e.paid}`
+        ? `${n(e.challengerId)} beat ${n(e.ownerId)} in a ${e.difficulty} face-off and paid ${e.paid}${e.refund ? `, getting ${e.refund} back` : ''}`
         : `${n(e.ownerId)} defended against ${n(e.challengerId)}, who paid ${e.paid}`,
       playerId: e.challengerId, tone: e.winnerId === e.challengerId ? 'gain' : 'loss',
     };
-    case 'streakBonus': return { text: `${t(e.tileIndex)} rent is up 10% after a defence streak`, tone: 'neutral' };
+    case 'trade': {
+      const parts = (ids: number[], cash: number) => [...ids.map(t), ...(cash ? [`${cash} brain cells`] : [])].join(' and ') || 'nothing';
+      return {
+        text: `${n(e.fromId)} traded ${parts(e.terms.giveTiles, e.terms.giveCash)} to ${n(e.toId)} for ${parts(e.terms.wantTiles, e.terms.wantCash)}`,
+        playerId: e.fromId, tone: 'neutral',
+      };
+    }
+    case 'tradeOffer': return {
+      text: e.kind === 'sell' && !e.toId ? `${n(e.fromId)} put a tile up for sale` : `${n(e.fromId)} sent ${n(e.toId)} a ${e.kind === 'sell' ? 'sale' : 'trade'} offer`,
+      playerId: e.fromId, tone: 'neutral',
+    };
+    case 'tradeEnded': return { text: e.reason, playerId: e.fromId, tone: 'neutral' };
+    case 'streakBonus': return { text: `${t(e.tileIndex)} rent is up 10% after 3 correct defences`, tone: 'neutral' };
     case 'chanceWin': return { text: `${n(e.playerId)} won ${e.amount} from a chance card`, playerId: e.playerId, tone: 'gain' };
     case 'chanceMiss': return { text: e.playerId ? `${n(e.playerId)} missed the chance card` : 'Nobody claimed the chance card', playerId: e.playerId ?? undefined, tone: 'neutral' };
     case 'answer': return { text: `${n(e.playerId)} answered ${e.correct ? 'correctly' : 'wrong'}`, playerId: e.playerId, tone: e.correct ? 'gain' : 'loss' };

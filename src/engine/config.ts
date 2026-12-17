@@ -1,21 +1,24 @@
 import type { Difficulty, Group, Tile } from '../shared/types';
 
 /**
- * Economy and timing. All numbers are tuned against a starting purse of 2000
- * brain cells and a 500 bonus for crossing Start. See docs/ECONOMY.md for the
+ * Economy and timing. All numbers are tuned against a starting purse of 1500
+ * brain cells and a 200 bonus for crossing Start. See docs/ECONOMY.md for the
  * reasoning and the simulation that backs these values (npm run simulate).
  */
 export const ECONOMY = {
-  startingBrainCells: 2000,
-  passStartBonus: 500,
+  startingBrainCells: 1500,
+  passStartBonus: 200,
   maxPlayers: 4,
   minPlayers: 2,
   diceCount: 1,
   diceSides: 6,
   /** Rent as a share of price. Doubles when one owner holds the full group. */
-  rentRatio: 0.75,
+  rentRatio: 0.3,
   groupRentMultiplier: 2,
-  /** Owner face-off wins in a row that trigger a rent increase, and its size. */
+  /**
+   * Every this many face-off questions the OWNER answers correctly on a tile
+   * (not necessarily in a row), that tile's rent rises by streakIncrease.
+   */
   streakLength: 3,
   streakIncrease: 0.1,
   /**
@@ -25,12 +28,19 @@ export const ECONOMY = {
    */
   inflationStartRound: 8,
   inflationPerRound: 0.15,
-  /** Share of rent the challenger still pays after WINNING a face-off. */
-  faceoffWinShare: { easy: 2 / 3, medium: 1 / 3, hard: 0 } as Record<Difficulty, number>,
-  /** Rent multiplier the challenger pays after LOSING a face-off (risk scales with the reward). */
-  faceoffLossMultiplier: { easy: 1, medium: 1.4, hard: 1.75 } as Record<Difficulty, number>,
+  /**
+   * Face-off stakes: the share of rent at stake at each difficulty ("saved").
+   * Challenger right, or owner buzzes and is wrong: challenger pays rent - saved.
+   * Challenger wrong, or owner buzzes and is right: challenger pays rent + saved.
+   * Owner buzzes and is wrong: the owner also pays the challenger `saved`.
+   * Nobody buzzes: plain rent.
+   */
+  faceoffStake: { easy: 0.25, medium: 0.5, hard: 1 } as Record<Difficulty, number>,
+  /** Trading: counter-offers allowed per trade, and offers per turn. */
+  maxTradeCounters: 2,
+  maxTradesPerTurn: 3,
   /** Chance card rewards by difficulty. */
-  chanceReward: { easy: 100, medium: 200, hard: 300 } as Record<Difficulty, number>,
+  chanceReward: { easy: 50, medium: 100, hard: 150 } as Record<Difficulty, number>,
   chanceAllPlayShare: 0.3,
   chanceDifficultyWeights: { easy: 0.4, medium: 0.4, hard: 0.2 } as Record<Difficulty, number>,
 } as const;
@@ -48,6 +58,8 @@ export const TIMING = {
   rentDecisionMs: 15000,
   chanceIntroMs: 5000,
   revealMs: 3200,
+  tradeComposeMs: 60000, // roll timer while the current player builds an offer
+  tradeResponseMs: 45000, // each side gets this long to answer an offer or counter
   tickMs: 250,
 } as const;
 
@@ -114,7 +126,7 @@ export function buildBoard(): { tiles: Tile[]; groups: Group[] } {
   for (let i = 0; i < BOARD_SIZE; i++) {
     tiles.push({
       index: i, kind: 'start', name: 'Start', groupId: null, price: 0, baseRent: 0,
-      rentMultiplier: 1, rentBumps: 0, rent: 0, ownerId: null, streak: 0, difficulty: 'easy',
+      rentMultiplier: 1, rentBumps: 0, rent: 0, ownerId: null, ownerCorrect: 0, streak: 0, difficulty: 'easy',
     });
   }
   for (const c of CHANCE_TILES) {
@@ -125,7 +137,7 @@ export function buildBoard(): { tiles: Tile[]; groups: Group[] } {
       tiles[t.index] = {
         index: t.index, kind: 'property', name: t.name, groupId: g.id, price: t.price,
         baseRent: Math.round((t.price * ECONOMY.rentRatio) / 5) * 5,
-        rentMultiplier: 1, rentBumps: 0, rent: 0, ownerId: null, streak: 0, difficulty: difficultyForPrice(t.price),
+        rentMultiplier: 1, rentBumps: 0, rent: 0, ownerId: null, ownerCorrect: 0, streak: 0, difficulty: difficultyForPrice(t.price),
       };
     }
     return { id: g.id, name: g.name, color: g.color, tiles: g.tiles.map((t) => t.index) };

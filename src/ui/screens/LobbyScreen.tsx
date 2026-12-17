@@ -8,10 +8,11 @@ import { InviteCard } from './InviteCard';
 import './screens.css';
 
 const RULES: [string, string][] = [
-  ['Roll and hop', 'Everyone starts with 2000 brain cells. Crossing Start earns 500.'],
+  ['Roll and hop', 'Everyone starts with 1500 brain cells. Crossing Start earns 200.'],
   ['Answer to buy', 'Land on a topic and answer its gatekeeper question. Get it right to buy. Miss, and the others can buzz in for it.'],
-  ['Pay or challenge', 'On someone else\'s tile, pay rent or challenge the owner to a face-off. Easy cuts rent by a third, Medium by two thirds, Hard wipes it.'],
-  ['Build a monopoly', 'Own a whole topic group and its rents double. Three face-off wins in a row raise a tile\'s rent by 10%.'],
+  ['Pay or challenge', 'On someone else\'s tile, pay rent (30% of its price) or challenge the owner. Easy saves 25%, Medium 50%, Hard all of it. Miss, or let the owner steal it, and you pay that much extra. If the owner buzzes and misses, they pay you.'],
+  ['Build a monopoly', 'Own a whole topic group and its rents double. Every 3 face-offs the owner wins on a tile add 10% to its rent.'],
+  ['Swap and sell', 'On your turn, before rolling, offer tiles and cash to one player, or sell a tile to the whole table. Up to 2 counter-offers, then both must agree.'],
   ['Stay sharp', 'Hit zero and you are braindead. The last brain standing wins.'],
 ];
 

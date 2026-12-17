@@ -57,6 +57,16 @@ The UI imports `useGame` from `src/ui/game.ts`, which re-exports
 | `BUY` / `PASS` | `pendingBuy.playerId` | `buy` |
 | `PAY_RENT` / `CHALLENGE {difficulty}` | current player | `rent` |
 | `CONTINUE` | current player | `chance` (skip the card intro) |
+| `PLAN_TRADE` | current player | `rolling`: opening the trade composer extends the auto-roll to 60 s, once per offer |
+| `PROPOSE_TRADE {kind, toId, terms}` | current player | `rolling`, up to 3 offers a turn. `kind` is `swap` or `sell`; `toId` null means a sale to the whole table |
+| `ACCEPT_TRADE` / `REJECT_TRADE` | `trade.awaitingId`, or any other live player for a table sale | `trade` |
+| `COUNTER_TRADE {terms}` | `trade.awaitingId` | `trade`, at most 2 counters per offer (only offers to one player) |
+| `CANCEL_TRADE` | `trade.fromId` | `trade` |
+
+`terms` is always written from the proposer's side: `{giveTiles, giveCash, wantTiles, wantCash}`.
+Only one side adds cash. A sale gives tiles for `wantCash` only. Accepting moves the tiles,
+keeps their rent level (the group x2 follows whoever now owns the full group), and resets each
+traded tile's owner-win counter.
 
 ## Phases
 
@@ -70,8 +80,13 @@ The UI imports `useGame` from `src/ui/game.ts`, which re-exports
 - **rent**: `rentQuote` holds base, group bonus, streak bonus, Brain Fever bonus,
   the total, and what each face-off difficulty costs if won or lost.
 - **faceoff**: challenger and owner race to `BUZZ`; the first buzzer answers.
-  Right answer wins, wrong answer hands the win to the other side, silence means
-  the owner holds the tile.
+  Each difficulty saves part of the rent (`challenge[d].saved`: 25/50/100 %).
+  Challenger right pays `ifWin` (rent minus saved). Challenger wrong, or owner
+  right, pays `ifLose` (rent plus saved). Owner buzzes and misses: the challenger
+  pays `ifWin` and the owner pays them `ownerMissPays`. Nobody buzzes: plain rent.
+- **trade**: `trade` holds the live offer: `awaitingId`, `counters`, `declinedBy`
+  and a 45 s `deadline` (silence declines). When it ends, `lastTradeResult`
+  `{id, accepted, message}` is set and the phase returns to `rolling`.
 - **chance**: card intro (`state.chance` = `{allPlay, difficulty, reward}`), then
   a question for the lander, or a buzzer for everyone on ALL PLAY cards.
 - **reveal**: `activeQuestion.revealed` and `reveal.message` show the result for 3.2 s.

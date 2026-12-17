@@ -6,6 +6,7 @@ import { Dice } from '../hud/Dice';
 import { PlayerPanel } from '../hud/PlayerPanel';
 import { QuestionCard } from '../overlays/QuestionCard';
 import { BuyPanel, ChanceIntro, FaceoffBanner, GameOver, RentPanel, TurnBanner } from '../overlays/Panels';
+import { TradeButton, TradeComposer, TradeOfferCard, TradeToast } from '../trade/TradePanels';
 import { sfx } from '../lib/sfx';
 import '../hud/hud.css';
 import '../overlays/overlays.css';
@@ -29,6 +30,12 @@ export function GameScreen({ api }: { api: GameApi }) {
   const [muted, setMuted] = useState(sfx.isMuted());
   const [showLog, setShowLog] = useState(false);
   const [wide, setWide] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const closeComposer = useCallback(() => setComposing(false), []);
+  useEffect(() => {
+    if (state.phase !== 'rolling') setComposing(false);
+  }, [state.phase]);
+  useEffect(() => setComposing(false), [state.currentPlayerId]);
 
   const current = state.players.find((p) => p.id === state.currentPlayerId);
   const hotseat = api.localIds.length > 1;
@@ -97,14 +104,14 @@ export function GameScreen({ api }: { api: GameApi }) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && canRoll && !(e.target instanceof HTMLInputElement)) {
+      if (e.code === 'Space' && canRoll && !composing && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault();
         api.dispatch({ type: 'ROLL' });
       }
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
-  }, [canRoll, api]);
+  }, [canRoll, composing, api]);
 
   const q = state.activeQuestion;
   const showCard = ready && !!q && ['question', 'buzzer', 'faceoff', 'chance'].includes(state.phase);
@@ -141,8 +148,18 @@ export function GameScreen({ api }: { api: GameApi }) {
     }
   }
 
+  // trading: the live offer for everyone, the composer for the current player
+  let tradeCard: React.ReactNode = null;
+  if (state.phase === 'trade' && state.trade) tradeCard = <TradeOfferCard key={'trade' + state.trade.id} state={state} api={api} />;
+  else if (composing && canRoll) tradeCard = <TradeComposer key="compose" state={state} api={api} onClose={closeComposer} />;
+  const openComposer = () => {
+    setComposing(true);
+    api.dispatch({ type: 'PLAN_TRADE' });
+  };
+  const card = (ready && overlay) || tradeCard;
+
   return (
-    <div className={`game${ready && overlay ? ' has-card' : ''}`}>
+    <div className={`game${card ? ' has-card' : ''}`}>
       <Board
         ref={board}
         tiles={state.tiles}
@@ -155,7 +172,7 @@ export function GameScreen({ api }: { api: GameApi }) {
       />
 
       <AnimatePresence>
-        {ready && overlay && (
+        {card && (
           <motion.div key="veil" className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} />
         )}
       </AnimatePresence>
@@ -195,26 +212,35 @@ export function GameScreen({ api }: { api: GameApi }) {
         </AnimatePresence>
       </div>
 
-      <div className="overlay-layer">
+      <div className={`overlay-layer${tradeCard && !overlay ? ' is-trade' : ''}`}>
         {state.phase === 'faceoff' && ready && state.faceoff && <FaceoffBanner state={state} />}
-        <AnimatePresence mode="wait">{overlay}</AnimatePresence>
+        <AnimatePresence mode="wait">{overlay ?? tradeCard}</AnimatePresence>
       </div>
+
+      <TradeToast state={state} />
 
       <motion.div
         className="tray"
-        animate={{ y: focus !== null ? 140 : 0, opacity: focus !== null ? 0 : 1 }}
+        animate={{ y: focus !== null || tradeCard ? 140 : 0, opacity: focus !== null || tradeCard ? 0 : 1 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
         <Dice dice={state.dice} rollId={state.rollId ?? 0} />
         <div className="tray-main">
           {current && (
             <div className="tray-who">
-              {myTurn ? (hotseat ? `${current.name}, roll the dice` : 'Your roll') : `Waiting for ${current.name}`}
+              {state.phase === 'trade'
+                ? 'Trade on the table'
+                : myTurn
+                  ? hotseat ? `${current.name}, roll or trade` : 'Your roll'
+                  : `Waiting for ${current.name}`}
             </div>
           )}
-          <button className="btn btn-lg roll" disabled={!canRoll} onClick={() => api.dispatch({ type: 'ROLL' })}>
-            Roll <span className="kbd">Space</span>
-          </button>
+          <div className="tray-btns">
+            <button className="btn btn-lg roll" disabled={!canRoll} onClick={() => api.dispatch({ type: 'ROLL' })}>
+              Roll <span className="kbd">Space</span>
+            </button>
+            {myTurn && <TradeButton state={state} onOpen={openComposer} disabled={!canRoll} />}
+          </div>
         </div>
       </motion.div>
 

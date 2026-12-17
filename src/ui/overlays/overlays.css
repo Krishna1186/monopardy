@@ -208,7 +208,13 @@
 .diff-medium { background: #e3a92d; box-shadow: 0 5px 0 #9c7010; color: #3a2a04; }
 .diff-hard { background: #d8553f; box-shadow: 0 5px 0 #8e2f20; }
 .diff-name { font-family: var(--font-display); font-weight: 800; font-size: 19px; }
-.diff-cut { font-size: 13px; font-weight: 600; opacity: 0.9; }
+.diff-cut { font-size: 14px; font-weight: 800; }
+.diff-risk { font-size: 11.5px; font-weight: 600; opacity: 0.88; line-height: 1.25; text-align: center; white-space: nowrap; }
+/* short phones: the rent-due box already shows the rent, so drop the deed rows to fit the face-off buttons */
+@media (max-width: 699px) and (max-height: 760px) {
+  .rent-sheet .deed-rows { display: none; }
+  .rent-sheet .deed-band { margin-bottom: 10px; }
+}
 
 /* chance */
 .chance-wrap { perspective: 1200px; }
@@ -370,6 +376,8 @@
   .challenge-head { font-size: 13.5px; }
   .diff { padding: 8px 6px 9px; }
   .diff-name { font-size: 17px; }
+  .diff-cut { font-size: 13px; }
+  .diff-risk { font-size: 10.5px; }
   .chance-card { height: 320px; }
   .versus { gap: 14px; }
   .versus .vs { font-size: 34px; }

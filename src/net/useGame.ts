@@ -99,6 +99,8 @@ export function inferActor(s: GameState | null, a: Action, localIds: PlayerId[])
     case 'ROLL': case 'PAY_RENT': case 'CHALLENGE': case 'CONTINUE': id = s.currentPlayerId; break;
     case 'BUY': case 'PASS': id = s.pendingBuy?.playerId ?? null; break;
     case 'ANSWER': id = s.activeQuestion?.answeringPlayerId ?? null; break;
+    case 'PROPOSE_TRADE': case 'CANCEL_TRADE': case 'PLAN_TRADE': id = s.currentPlayerId; break;
+    case 'ACCEPT_TRADE': case 'REJECT_TRADE': case 'COUNTER_TRADE': id = s.trade?.awaitingId ?? null; break;
     case 'START': case 'RESTART': id = s.hostId; break;
     default: id = null;
   }
