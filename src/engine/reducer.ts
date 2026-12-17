@@ -7,6 +7,7 @@ import { Rng } from './rng';
 
 const LOG_LIMIT = 40;
 const ROLL_TIMEOUT_MS = 30000;
+const DISCONNECTED_ROLL_MS = 2500;
 
 /* ------------------------------------------------------------------ */
 /* Creation                                                            */
@@ -337,7 +338,9 @@ function startTurn(ctx: Ctx, playerId: PlayerId) {
   const { s } = ctx;
   clearTransient(s);
   s.currentPlayerId = playerId;
-  setPhase(ctx, 'rolling', ctx.now + ROLL_TIMEOUT_MS);
+  // A disconnected player's turn auto-rolls quickly so the game keeps moving.
+  const connected = getPlayer(s, playerId)?.connected ?? true;
+  setPhase(ctx, 'rolling', ctx.now + (connected ? ROLL_TIMEOUT_MS : DISCONNECTED_ROLL_MS));
 }
 
 function endTurn(ctx: Ctx) {

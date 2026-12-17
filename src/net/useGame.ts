@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { realtimeMode, supabaseConfig } from '../config';
+import type { Action, GameState, PlayerId } from '../shared/types';
+import { GameClient, makePlayerId, makeRoomCode, normaliseRoomCode, type ClientSnapshot, type RoomStatus } from './client';
+import { LocalTransport } from './localTransport';
+import { SupabaseTransport } from './supabaseTransport';
+import type { Transport } from './transport';
+
+export interface Room {
+  code: string;
+  status: RoomStatus;
+  error?: string;
+  /** 'supabase' when online play is configured, 'local' = same-browser tabs only */
+  mode: 'supabase' | 'local';
+}
+
+/** Actions from the UI may name which local seat they act for (hot-seat). */
+export type UiAction = Action & { playerId?: PlayerId };
+
+export interface GameApi {
+  state: GameState | null;
+  myId: PlayerId | null;
+  isHost: boolean;
+  room: Room;
+  /** ids this browser may act for: [myId] online, plus any hot-seat seats */
+  localIds: PlayerId[];
+  /** last rejected action for this browser, e.g. "Not your turn" */
+  notice: string | null;
+  dispatch: (a: UiAction) => void;
+  createRoom: (name: string) => void;
+  joinRoom: (code: string, name: string) => void;
+  startGame: () => void;
+  leave: () => void;
+  addLocalPlayer: (name: string) => void;
+  /** ms left until a deadline in state (uses the host clock) */
+  msUntil: (deadline: number | null) => number;
+}
+
+const ID_KEY = (code: string) => `monopardy:id:${code}`;
+
+/** Keeps the same player id per room within a tab, so a refresh rejoins the game. */
+function playerIdFor(code: string): string {
+  try {
+    const existing = sessionStorage.getItem(ID_KEY(code));
+    if (existing) return existing;
+    const id = makePlayerId();
+    sessionStorage.setItem(ID_KEY(code), id);
+    return id;
+  } catch {
+    return makePlayerId();
+  }
+}
+
+function makeTransport(code: string, id: PlayerId): Transport {
+  if (realtimeMode === 'supabase' && supabaseConfig) return new SupabaseTransport(supabaseConfig, code, id);
+  return new LocalTransport(code, id);
+}
+
+const IDLE: ClientSnapshot = {
+  state: null, myId: '', isHost: false, status: 'idle', error: null, notice: null, clockOffset: 0, peers: [],
+};
+
+/**
+ * The one hook the UI needs. Create or join a room, then render `state` and
+ * call `dispatch` with actions. See docs/API.md.
+ */
+export function useGame(): GameApi {
+  const clientRef = useRef<GameClient | null>(null);
+  const [snap, setSnap] = useState<ClientSnapshot>(IDLE);
+  const [code, setCode] = useState('');
+  const [localIds, setLocalIds] = useState<PlayerId[]>([]);
+
+  const open = useCallback((roomCode: string, name: string, creating: boolean) => {
+    clientRef.current?.leave();
+    const id = playerIdFor(roomCode);
+    const client = new GameClient(makeTransport(roomCode, id), roomCode, id, name, creating);
+    clientRef.current = client;
+    setCode(roomCode);
+    setLocalIds([...client.localIds]);
+    client.subscribe(setSnap);
+    void client.start();
+  }, []);
+
+  const createRoom = useCallback((name: string) => open(makeRoomCode(), name, true), [open]);
+  const joinRoom = useCallback((c: string, name: string) => open(normaliseRoomCode(c), name, false), [open]);
+
+  const dispatch = useCallback((a: UiAction) => {
+    const c = clientRef.current;
+    if (!c) return;
+    const { playerId, ...action } = a;
+    c.dispatch(action as Action, playerId ?? c.myId);
+  }, []);
+
+  const startGame = useCallback(() => clientRef.current?.dispatch({ type: 'START' }), []);
+
+  const leave = useCallback(() => {
+    clientRef.current?.leave();
+    clientRef.current = null;
+    setSnap(IDLE);
+    setCode('');
+    setLocalIds([]);
+  }, []);
+
+  const addLocalPlayer = useCallback((name: string) => {
+    const c = clientRef.current;
+    if (c && c.addLocalPlayer(name)) setLocalIds([...c.localIds]);
+  }, []);
+
+  const msUntil = useCallback((deadline: number | null) => {
+    if (deadline === null) return 0;
+    return Math.max(0, deadline - (Date.now() + (clientRef.current?.getSnapshot().clockOffset ?? 0)));
+  }, []);
+
+  useEffect(() => {
+    const onUnload = () => clientRef.current?.leave();
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      clientRef.current?.leave();
+      clientRef.current = null;
+    };
+  }, []);
+
+  return {
+    state: snap.state,
+    myId: snap.myId || null,
+    isHost: snap.isHost,
+    room: { code, status: snap.status, error: snap.error ?? undefined, mode: realtimeMode },
+    localIds,
+    notice: snap.notice,
+    dispatch,
+    createRoom,
+    joinRoom,
+    startGame,
+    leave,
+    addLocalPlayer,
+    msUntil,
+  };
+}

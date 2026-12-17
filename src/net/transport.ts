@@ -1,0 +1,23 @@
+import type { Action, GameState, PlayerId } from '../shared/types';
+
+/** Everything that travels over the room channel. */
+export type NetMessage =
+  | { t: 'action'; from: PlayerId; action: Action }
+  | { t: 'state'; from: PlayerId; state: GameState; sentAt: number }
+  | { t: 'hello'; from: PlayerId } // "please send me the current state"
+  | { t: 'error'; from: PlayerId; to: PlayerId; message: string };
+
+/**
+ * A room channel: broadcast messages to everyone else in the room and see
+ * who is connected. Implemented by Supabase Realtime (online) and by
+ * BroadcastChannel (same browser, for local testing without keys).
+ */
+export interface Transport {
+  readonly kind: 'supabase' | 'local';
+  connect(): Promise<void>;
+  send(msg: NetMessage): void;
+  onMessage(cb: (msg: NetMessage) => void): void;
+  /** Called with every connected peer id (including this client) whenever it changes. */
+  onPeers(cb: (peerIds: PlayerId[]) => void): void;
+  close(): void;
+}
