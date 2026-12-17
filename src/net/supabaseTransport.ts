@@ -4,6 +4,28 @@ import type { NetMessage, Transport } from './transport';
 
 let client: SupabaseClient | null = null;
 
+/**
+ * After a realtime failure, asks the project's REST endpoint what is wrong.
+ * A bad key gets 401, a wrong URL fails to connect, a paused project 5xx.
+ * Returns a human message, or null when the project looks fine.
+ */
+async function diagnose(config: { url: string; anonKey: string }): Promise<string | null> {
+  const base = config.url.replace(/\/+$/, '');
+  let res: Response;
+  try {
+    res = await fetch(`${base}/rest/v1/`, { headers: { apikey: config.anonKey } });
+  } catch {
+    return `Online play is not available: ${base} cannot be reached. VITE_SUPABASE_URL should be the Project URL (https://<ref>.supabase.co), or the project may be paused.`;
+  }
+  if (res.status === 401 || res.status === 403) {
+    return 'Online play is not available: Supabase rejected the key. VITE_SUPABASE_ANON_KEY must be this project\'s publishable (sb_publishable_...) or anon key, then redeploy.';
+  }
+  if (res.status >= 500) {
+    return `Online play is not available: the Supabase project returned ${res.status}. It may be paused or still starting; check the Supabase dashboard.`;
+  }
+  return null;
+}
+
 async function getClient(url: string, anonKey: string): Promise<SupabaseClient> {
   if (!client) {
     const { createClient } = await import('@supabase/supabase-js');
@@ -64,12 +86,14 @@ export class SupabaseTransport implements Transport {
           const detail = err?.message ? ` (${err.message})` : '';
           console.error('[monopardy] realtime', status, err);
           void supabase.removeChannel(channel);
-          reject(new Error(
-            status === 'TIMED_OUT'
-              ? 'Could not reach the game server. Check your connection and try again.'
-              : `Online play is not available: the realtime server refused the connection${detail}. ` +
-                'The site owner should check the Supabase keys and Realtime settings (see docs/DEPLOY.md).',
-          ));
+          if (status === 'TIMED_OUT') {
+            reject(new Error('Could not reach the game server. Check your connection and try again.'));
+            return;
+          }
+          void diagnose(this.config).then((why) => reject(new Error(
+            why ?? `Online play is not available: the realtime server refused the connection${detail}. ` +
+              'The site owner should check the Supabase keys and Realtime settings (see docs/DEPLOY.md).',
+          )));
         }
       });
     });
