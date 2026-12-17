@@ -74,6 +74,21 @@ describe('lobby', () => {
   });
 });
 
+describe('cosmetics', () => {
+  it('lets players pick a unique colour and merge cosmetics in the lobby', () => {
+    let s = createGame('X', 1);
+    s = run(s, { type: 'JOIN', name: 'A' }, 'a');
+    s = run(s, { type: 'JOIN', name: 'B' }, 'b');
+    s = run(s, { type: 'CUSTOMIZE', color: 'mint', look: { hat: 'crown', pattern: 'stripes' } }, 'a');
+    expect(s.players[0].color).toBe('mint');
+    expect(reduce(s, { type: 'CUSTOMIZE', color: 'mint' }, 'b', now).error).toBe('Colour taken');
+    s = run(s, { type: 'CUSTOMIZE', look: { hat: '' } }, 'a');
+    expect(s.players[0].look).toEqual({ pattern: 'stripes' });
+    s = run(s, { type: 'START' }, 'a');
+    expect(reduce(s, { type: 'CUSTOMIZE', color: 'rose' }, 'a', now).error).toBeTruthy();
+  });
+});
+
 describe('movement', () => {
   it('rolls, records a hop path and pays the Start bonus when crossing it', () => {
     let s = game();

@@ -162,6 +162,7 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
       return true;
     }
     case 'START': return start(ctx, senderId);
+    case 'CUSTOMIZE': return customize(ctx, senderId, action.color, action.look);
     case 'CONTINUE': {
       requirePhase(s, 'chance');
       requireCurrent(s, senderId);
@@ -263,11 +264,39 @@ function join(ctx: Ctx, senderId: PlayerId | null, rawName: string): boolean {
   const used = new Set(s.players.map((p) => p.color));
   const color = PLAYER_COLORS.find((c) => !used.has(c))!;
   s.players.push({
-    id: senderId, name, color, position: 0, brainCells: ECONOMY.startingBrainCells,
+    id: senderId, name, color, look: {}, position: 0, brainCells: ECONOMY.startingBrainCells,
     eliminated: false, isHost: false, connected: true, joinedAt: ctx.now,
   });
   if (!s.hostId) setHost(s, senderId);
   return true;
+}
+
+const LOOK_MAX_KEYS = 8;
+const LOOK_MAX_LEN = 24;
+
+function customize(ctx: Ctx, senderId: PlayerId | null, color?: string, look?: Record<string, string>): boolean {
+  const { s } = ctx;
+  requirePhase(s, 'lobby');
+  const p = getPlayer(s, senderId);
+  if (!p) reject('Join the room first');
+  let changed = false;
+  if (color !== undefined) {
+    if (typeof color !== 'string' || !color || color.length > LOOK_MAX_LEN) reject('Invalid colour');
+    if (s.players.some((o) => o.id !== p.id && o.color === color)) reject('Colour taken');
+    if (p.color !== color) { p.color = color; changed = true; }
+  }
+  if (look !== undefined) {
+    if (typeof look !== 'object' || look === null) reject('Invalid look');
+    const next = { ...(p.look ?? {}) };
+    for (const [k, v] of Object.entries(look)) {
+      if (typeof v !== 'string' || k.length > LOOK_MAX_LEN || v.length > LOOK_MAX_LEN) reject('Invalid look');
+      if (v === '') delete next[k];
+      else next[k] = v;
+    }
+    if (Object.keys(next).length > LOOK_MAX_KEYS) reject('Too many cosmetics');
+    if (JSON.stringify(next) !== JSON.stringify(p.look ?? {})) { p.look = next; changed = true; }
+  }
+  return changed;
 }
 
 function leave(ctx: Ctx, senderId: PlayerId | null): boolean {

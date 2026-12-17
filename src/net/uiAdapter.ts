@@ -36,7 +36,7 @@ export function toUiState(s: GameState): Ui.GameState {
     id: s.id,
     phase,
     players: s.players.map((p) => ({
-      id: p.id, name: p.name, color: p.color, position: p.position,
+      id: p.id, name: p.name, color: p.color as Ui.PlayerColor, look: p.look, position: p.position,
       brainCells: p.brainCells, eliminated: p.eliminated, isHost: p.isHost,
     })),
     currentPlayerId: s.currentPlayerId,

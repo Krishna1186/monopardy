@@ -46,7 +46,7 @@ export const TIMING = {
   buzzAnswerMs: 12000,
   buyDecisionMs: 15000,
   rentDecisionMs: 15000,
-  chanceIntroMs: 2500,
+  chanceIntroMs: 5000,
   revealMs: 3200,
   tickMs: 250,
 } as const;
