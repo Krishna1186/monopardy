@@ -2,6 +2,8 @@ import type * as Ui from '../ui/contract';
 import type { GameState } from '../shared/types';
 import { useGame } from './useGame';
 import { ECONOMY } from '../engine/config';
+import { funFactOf } from '../engine/questions';
+import { inflationMultiplier } from '../engine/reducer';
 import { useMemo } from 'react';
 
 /**
@@ -35,6 +37,7 @@ export function toUiState(s: GameState, clockOffset = 0): Ui.GameState {
     struck: [],
     misses: aq.misses ?? [],
     revealed: aq.revealed,
+    fact: aq.revealed ? funFactOf(aq.question.id) ?? undefined : undefined,
   } : null;
 
   const rq = s.rentQuote;
@@ -73,6 +76,9 @@ export function toUiState(s: GameState, clockOffset = 0): Ui.GameState {
     trade: s.trade ? { ...s.trade, deadline: local(s.trade.deadline), maxCounters: ECONOMY.maxTradeCounters } : null,
     lastTradeResult: s.lastTradeResult,
     rollDeadline: s.phase === 'rolling' && s.phaseDeadline !== null ? local(s.phaseDeadline) : null,
+    round: s.lap || 1,
+    feverFromRound: ECONOMY.inflationAfterLap + 1,
+    rentMultiplier: inflationMultiplier(s.lap || 1),
     tradesLeft: Math.max(0, ECONOMY.maxTradesPerTurn - s.internal.tradesThisTurn),
     winnerId: s.winnerId,
     log: s.log.map((l) => ({ id: l.id, at: l.at, text: l.text, playerId: l.playerId, tone: l.tone })),

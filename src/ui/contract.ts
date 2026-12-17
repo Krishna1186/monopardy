@@ -81,6 +81,8 @@ export interface Question {
   struck?: number[];
   /** each miss so far (who, and whether they ran out of time), without the option */
   misses?: { playerId: string; timedOut: boolean }[];
+  /** short fun fact, set once the answer is revealed (shown on the back of the card) */
+  fact?: string;
   revealed?: {
     correctIndex: number;
     chosenIndex: number | null;
@@ -160,6 +162,12 @@ export interface GameState {
   trade?: Trade | null;
   /** epoch ms when a disconnected current player will be rolled for; null while they are connected */
   rollDeadline?: number | null;
+  /** the leader's lap: round 1 is the first trip round the board */
+  round?: number;
+  /** first round where Brain Fever raises every rent */
+  feverFromRound?: number;
+  /** Brain Fever rent multiplier right now (1 before it starts) */
+  rentMultiplier?: number;
   /** offers the current player can still make this turn */
   tradesLeft?: number;
   lastTradeResult?: { id: number; accepted: boolean; message: string } | null;

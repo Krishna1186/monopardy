@@ -23,8 +23,8 @@ function PlayerRow({ p, active, owned, me, onPick }: { p: Player; active: boolea
     if (diff > 0) sfx.coins();
     const d = { id: Date.now() + Math.random(), amount: diff };
     setDeltas((x) => [...x, d]);
-    const t = setTimeout(() => setDeltas((x) => x.filter((y) => y.id !== d.id)), 1800);
-    return () => clearTimeout(t);
+    // not cleaned up on the next change: each delta must always clear itself
+    setTimeout(() => setDeltas((x) => x.filter((y) => y.id !== d.id)), DELTA_MS);
   }, [p.brainCells]);
 
   const c = swatch(p.color);
@@ -32,7 +32,7 @@ function PlayerRow({ p, active, owned, me, onPick }: { p: Player; active: boolea
   return (
     <motion.li
       layout
-      className={`prow${active ? ' active' : ''}${p.eliminated ? ' out' : ''}`}
+      className={`prow${active ? ' active' : ''}${p.eliminated ? ' out' : ''}${taunt ? ' taunting' : ''}`}
       style={{ ['--pc' as string]: c.fill }}
       role="button"
       tabIndex={0}
@@ -89,14 +89,14 @@ function PlayerRow({ p, active, owned, me, onPick }: { p: Player; active: boolea
         </div>
       </div>
       <AnimatePresence>
-        {deltas.map((d) => (
+        {deltas.slice(-3).map((d, i, all) => (
           <motion.span
             key={d.id}
             className={`delta ${d.amount > 0 ? 'up' : 'down'}`}
-            initial={{ opacity: 0, y: 6, scale: 0.8 }}
-            animate={{ opacity: 1, y: -18, scale: 1 }}
-            exit={{ opacity: 0, y: -34 }}
-            transition={{ duration: 0.5, ease: 'easeOut' }}
+            initial={{ opacity: 0, x: -8, scale: 0.6 }}
+            animate={{ opacity: 1, x: 0, y: (all.length - 1 - i) * -26, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.6 } }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
           >
             {d.amount > 0 ? '+' : '-'}
             {Math.abs(d.amount)}
@@ -106,6 +106,9 @@ function PlayerRow({ p, active, owned, me, onPick }: { p: Player; active: boolea
     </motion.li>
   );
 }
+
+/** how long a +/- brain cell change stays next to a player */
+const DELTA_MS = 5000;
 
 export function PlayerPanel({ state, myId, hotseat, onPick }: { state: GameState; myId: string | null; hotseat: boolean; onPick?: (id: string) => void }) {
   return (

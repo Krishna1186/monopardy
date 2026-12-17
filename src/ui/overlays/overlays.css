@@ -440,3 +440,21 @@
   .hidden-q-text b { font-size: 20px; }
   .hidden-q-text span { font-size: 13px; }
 }
+
+/* fun fact on the back of the card, after a reveal */
+.qcard { perspective: 1400px; }
+.qcard-face { display: flex; flex-direction: column; transform-origin: 50% 50%; backface-visibility: hidden; }
+.qcard-fact {
+  margin: 18px 22px 0; padding: 16px 20px 18px; min-height: 180px;
+  border-radius: 18px; background: #fffaf0;
+  box-shadow: inset 0 0 0 2px #e6d7ad, 0 3px 0 #d9c897;
+  gap: 8px;
+}
+.fact-head { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 800; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #8a6418; }
+.fact-answer { margin: 0; font-size: 15px; color: #5d6b5f; }
+.fact-answer b { color: #1f7a52; font-weight: 800; margin-left: 4px; }
+.fact-text { margin: 0; font-size: 18px; line-height: 1.5; font-weight: 500; color: var(--ink); text-wrap: pretty; }
+@media (max-width: 699px) {
+  .qcard-fact { margin: 12px 14px 0; padding: 12px 14px 14px; min-height: 0; }
+  .fact-text { font-size: 16px; line-height: 1.45; }
+}

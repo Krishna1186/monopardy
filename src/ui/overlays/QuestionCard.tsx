@@ -117,6 +117,16 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev]);
 
+  // after the reveal stamp, flip the card over to its fun fact
+  const fact = rev ? q.fact?.trim() : undefined;
+  const [flipped, setFlipped] = useState(false);
+  useEffect(() => {
+    setFlipped(false);
+    if (!fact) return;
+    const t = setTimeout(() => setFlipped(true), FLIP_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [q.id, !!rev, fact]);
+
   const answer = (i: number) => {
     if (!canAnswer || picked !== null || struck.includes(i)) return;
     setPicked(i);
@@ -193,6 +203,11 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
         localIds={api.localIds}
         revealed={!!rev || hidden}
       />
+      <AnimatePresence mode="wait" initial={false}>
+      {flipped && fact ? (
+        <FactBack key="fact" fact={fact} answer={q.options[rev!.correctIndex]} />
+      ) : (
+      <motion.div key="front" className="qcard-face" exit={{ rotateY: 90, opacity: 0.6, transition: { duration: 0.22, ease: 'easeIn' } }}>
       {hidden ? (
         <HiddenQuestion player={answering!} hotseat={hotseat} />
       ) : (
@@ -220,6 +235,9 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
       </div>
       </>
       )}
+      </motion.div>
+      )}
+      </AnimatePresence>
 
       <div className="qcard-foot">
         <AnimatePresence mode="wait">
@@ -292,6 +310,41 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
         )}
       </AnimatePresence>
     </motion.div>
+  );
+}
+
+const FLIP_DELAY_MS = 1300;
+
+/** Back of the card after a reveal: the answer and a short fact about it. */
+function FactBack({ fact, answer }: { fact: string; answer?: string }) {
+  return (
+    <motion.div
+      className="qcard-face qcard-fact"
+      initial={{ rotateY: -90, opacity: 0.6 }}
+      animate={{ rotateY: 0, opacity: 1 }}
+      transition={{ duration: 0.3, ease: 'easeOut' }}
+    >
+      <div className="fact-head">
+        <BulbGlyph />
+        <span>Fun fact</span>
+      </div>
+      {answer && (
+        <p className="fact-answer">
+          Answer <b>{answer}</b>
+        </p>
+      )}
+      <p className="fact-text">{fact}</p>
+    </motion.div>
+  );
+}
+
+function BulbGlyph() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden>
+      <path d="M13 3.2a7.3 7.3 0 0 0-4.3 13.2c.8.6 1.3 1.5 1.3 2.5v.6h6v-.6c0-1 .5-1.9 1.3-2.5A7.3 7.3 0 0 0 13 3.2Z" fill="#f4c64e" stroke="#7a5512" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M10.4 22h5.2M11.2 24.4h3.6" stroke="#7a5512" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M10.6 9.4c.6-1.3 1.6-2 2.9-2.2" stroke="#fff6d4" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+    </svg>
   );
 }
 
