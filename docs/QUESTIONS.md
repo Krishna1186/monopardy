@@ -1,8 +1,8 @@
 # Question bank
 
-Monopardy has 1,548 questions: 17 board topics with 25 per difficulty
-(1,275 tile questions), plus 7 chance categories with 13 per difficulty
-(273 questions). All are
+Monopardy has 2,556 questions: 17 board topics with 39 per difficulty
+(1,989 tile questions), plus 7 chance categories with 27 per difficulty
+(567 questions). All are
 India-first, with some well-known Hollywood and world trivia.
 
 ## How repeats are avoided
