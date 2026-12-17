@@ -20,7 +20,8 @@ export type Phase =
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
-export type PlayerColor = 'coral' | 'sky' | 'sun' | 'lilac';
+/** id from PLAYER_COLORS in theme.ts */
+export type PlayerColor = string;
 
 export interface Player {
   id: string;
@@ -137,7 +138,7 @@ export type Action =
   | { type: 'PAY_RENT' }
   | { type: 'CHALLENGE'; difficulty: Difficulty }
   | { type: 'CONTINUE' }
-  | { type: 'CUSTOMIZE'; color?: string; look?: Record<string, string> };
+  | { type: 'CUSTOMIZE'; color?: string; look?: Record<string, string>; playerId?: string };
 
 export interface Room {
   code: string;

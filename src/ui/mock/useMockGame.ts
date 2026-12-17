@@ -60,7 +60,9 @@ export function useMockGame(): GameApi {
     // hot-seat: act as the named player, else whoever's turn it is
     const actor = ('playerId' in a && a.playerId) || e.state.activeQuestion?.answeringPlayerId || e.state.currentPlayerId;
     if (!actor) return;
-    if (a.type === 'BUY' || a.type === 'PASS') {
+    if (a.type === 'CUSTOMIZE') {
+      e.dispatch(a, a.playerId ?? e.state.players[0]?.id);
+    } else if (a.type === 'BUY' || a.type === 'PASS') {
       e.dispatch(a, e.state.activeQuestion?.revealed?.byPlayerId ?? actor);
     } else if (a.type === 'ROLL' || a.type === 'PAY_RENT' || a.type === 'CHALLENGE' || a.type === 'CONTINUE') {
       e.dispatch(a, e.state.currentPlayerId!);
