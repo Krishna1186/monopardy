@@ -161,26 +161,36 @@ describe('rent and face-offs', () => {
     let s = landOn(own(game(), 'p1', 12), 12);
     s = run(s, { type: 'CHALLENGE', difficulty: 'hard' }, 'p0');
     expect(s.phase).toBe('faceoff');
+    expect(s.buzzerEligible.sort()).toEqual(['p0', 'p1']);
+    s = run(s, { type: 'BUZZ' }, 'p0');
+    expect(s.phase).toBe('faceoff');
+    expect(reduce(s, { type: 'ANSWER', choice: 0 }, 'p1', now).error).toBeTruthy();
     s = run(s, { type: 'ANSWER', choice: right(s) }, 'p0');
-    now += 100;
-    s = run(s, { type: 'ANSWER', choice: right(s) }, 'p1'); // owner also right but slower
     expect(s.faceoff!.winnerId).toBe('p0');
     expect(cash(s, 'p0')).toBe(2000);
   });
-  it('an easy face-off win cuts rent to two thirds, a hard loss costs 1.5x', () => {
+  it('an easy face-off win cuts rent to two thirds, a wrong answer on hard costs 1.75x', () => {
     const base = game().tiles[12].baseRent;
     let s = landOn(own(game(), 'p1', 12), 12);
     s = run(s, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
-    s = run(s, { type: 'ANSWER', choice: right(s) }, 'p0');
-    s = run(s, { type: 'ANSWER', choice: wrong(s) }, 'p1');
+    s = run(s, { type: 'BUZZ' }, 'p1');
+    s = run(s, { type: 'ANSWER', choice: wrong(s) }, 'p1'); // owner buzzed and missed: challenger wins
+    expect(s.faceoff!.winnerId).toBe('p0');
     expect(cash(s, 'p0')).toBe(2000 - Math.round((base * 2) / 3 / 5) * 5);
 
     let t = landOn(own(game(), 'p1', 12), 12);
     t = run(t, { type: 'CHALLENGE', difficulty: 'hard' }, 'p0');
+    t = run(t, { type: 'BUZZ' }, 'p0');
     t = run(t, { type: 'ANSWER', choice: wrong(t) }, 'p0');
-    t = run(t, { type: 'ANSWER', choice: right(t) }, 'p1');
     expect(t.faceoff!.winnerId).toBe('p1');
-    expect(cash(t, 'p0')).toBe(2000 - Math.round((base * 1.5) / 5) * 5);
+    expect(cash(t, 'p0')).toBe(2000 - Math.round((base * 1.75) / 5) * 5);
+  });
+  it('the owner holds the tile when nobody buzzes', () => {
+    let s = landOn(own(game(), 'p1', 12), 12);
+    s = run(s, { type: 'CHALLENGE', difficulty: 'medium' }, 'p0');
+    s = tick(s);
+    expect(s.faceoff!.winnerId).toBe('p1');
+    expect(s.tiles[12].streak).toBe(0);
   });
   it('three owner wins in a row raise that tile\'s rent by 10%', () => {
     let s = own(game(), 'p1', 15);
@@ -189,7 +199,7 @@ describe('rent and face-offs', () => {
       s.currentPlayerId = 'p0';
       s = landOn(s, 15);
       s = run(s, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
-      s = run(s, { type: 'ANSWER', choice: wrong(s) }, 'p0');
+      s = run(s, { type: 'BUZZ' }, 'p1');
       s = run(s, { type: 'ANSWER', choice: right(s) }, 'p1');
       s = tick(s);
     }

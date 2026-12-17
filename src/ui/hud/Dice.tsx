@@ -65,8 +65,8 @@ function Die({ value, rollId, delay }: { value: number; rollId: number; delay: n
   );
 }
 
-export function Dice({ dice, rollId }: { dice: [number, number] | null; rollId: number }) {
-  const d = dice ?? [5, 3];
+export function Dice({ dice, rollId }: { dice: number[] | null; rollId: number }) {
+  const d = dice ?? [5];
   const last = useRef(rollId);
   useEffect(() => {
     if (rollId !== last.current) sfx.roll();
@@ -74,8 +74,7 @@ export function Dice({ dice, rollId }: { dice: [number, number] | null; rollId: 
   }, [rollId]);
   return (
     <div className="dice">
-      <Die value={d[0]} rollId={rollId} delay={0} />
-      <Die value={d[1]} rollId={rollId} delay={0.06} />
+      {d.map((v, i) => <Die key={i} value={v} rollId={rollId} delay={i * 0.06} />)}
     </div>
   );
 }

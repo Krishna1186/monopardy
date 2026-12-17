@@ -90,7 +90,10 @@ export class GameClient {
       this.transport.send({ t: 'hello', from: this.myId });
       this.transport.send({ t: 'action', from: this.myId, action: { type: 'JOIN', name: this.myName } });
       this.joinTimer = setTimeout(() => {
-        if (!this.state) this.fail('Room not found. Check the code and try again.');
+        if (this.state) return;
+        this.fail(this.transport.kind === 'local'
+          ? 'Room not found. Online play is not set up on this site yet, so rooms only work between tabs of the same browser.'
+          : 'Room not found. Check the code, or ask the host to keep the game open.');
       }, JOIN_TIMEOUT_MS);
     }
   }

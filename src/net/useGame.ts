@@ -56,6 +56,23 @@ function makeTransport(code: string, id: PlayerId): Transport {
   return new LocalTransport(code, id);
 }
 
+/**
+ * Hot-seat: when the UI does not say which seat acts, pick the seat the
+ * action belongs to (if it is played from this browser).
+ */
+export function inferActor(s: GameState | null, a: Action, localIds: PlayerId[]): PlayerId | null {
+  if (!s || localIds.length < 2) return null;
+  let id: PlayerId | null = null;
+  switch (a.type) {
+    case 'ROLL': case 'PAY_RENT': case 'CHALLENGE': case 'CONTINUE': id = s.currentPlayerId; break;
+    case 'BUY': case 'PASS': id = s.pendingBuy?.playerId ?? null; break;
+    case 'ANSWER': id = s.activeQuestion?.answeringPlayerId ?? null; break;
+    case 'START': case 'RESTART': id = s.hostId; break;
+    default: id = null;
+  }
+  return id && localIds.includes(id) ? id : null;
+}
+
 const IDLE: ClientSnapshot = {
   state: null, myId: '', isHost: false, status: 'idle', error: null, notice: null, clockOffset: 0, peers: [],
 };
@@ -88,7 +105,8 @@ export function useGame(): GameApi {
     const c = clientRef.current;
     if (!c) return;
     const { playerId, ...action } = a;
-    c.dispatch(action as Action, playerId ?? c.myId);
+    const actor = playerId ?? inferActor(c.getSnapshot().state, action as Action, c.localIds) ?? c.myId;
+    c.dispatch(action as Action, actor);
   }, []);
 
   const startGame = useCallback(() => clientRef.current?.dispatch({ type: 'START' }), []);

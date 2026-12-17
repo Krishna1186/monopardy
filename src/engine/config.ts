@@ -28,7 +28,7 @@ export const ECONOMY = {
   /** Share of rent the challenger still pays after WINNING a face-off. */
   faceoffWinShare: { easy: 2 / 3, medium: 1 / 3, hard: 0 } as Record<Difficulty, number>,
   /** Rent multiplier the challenger pays after LOSING a face-off (risk scales with the reward). */
-  faceoffLossMultiplier: { easy: 1, medium: 1.25, hard: 1.5 } as Record<Difficulty, number>,
+  faceoffLossMultiplier: { easy: 1, medium: 1.4, hard: 1.75 } as Record<Difficulty, number>,
   /** Chance card rewards by difficulty. */
   chanceReward: { easy: 100, medium: 200, hard: 300 } as Record<Difficulty, number>,
   chanceAllPlayShare: 0.3,
@@ -42,6 +42,7 @@ export const TIMING = {
   landingZoomMs: 1100, // camera zoom to the landing tile before the card appears
   questionMs: { easy: 20000, medium: 22000, hard: 25000 } as Record<Difficulty, number>,
   buzzerWindowMs: 8000,
+  faceoffBuzzMs: 10000, // challenger and owner race to buzz
   buzzAnswerMs: 12000,
   buyDecisionMs: 15000,
   rentDecisionMs: 15000,

@@ -112,7 +112,8 @@ export interface GameState {
   currentPlayerId: string | null;
   tiles: Tile[];
   groups: Group[];
-  dice: [number, number] | null;
+  /** one value per die (the real engine rolls one die, the mock two) */
+  dice: number[] | null;
   /** increments each roll so the UI can replay dice even on doubles */
   rollId?: number;
   lastMove: { playerId: string; path: number[]; id: number } | null;

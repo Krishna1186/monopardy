@@ -15,7 +15,7 @@ export type Phase =
   | 'buzzer' // buzzerEligible players race to BUZZ
   | 'buy' // pendingBuy.playerId may BUY or PASS
   | 'rent' // current player must PAY_RENT or CHALLENGE
-  | 'faceoff' // challenger and owner both ANSWER the same question
+  | 'faceoff' // challenger and owner race to BUZZ; the first buzzer ANSWERs
   | 'chance' // chance card shown (intro beat), then becomes question/buzzer
   | 'reveal' // answer is shown for a beat, then the game moves on
   | 'gameover';
@@ -81,8 +81,6 @@ export interface ActiveQuestion {
   answeringPlayerId: PlayerId | null; // null while the buzzer is open
   triedPlayerIds: PlayerId[]; // players who already answered wrong (locked out of the buzzer)
   deadline: number; // epoch ms
-  /** Face-off only: who has locked in an answer (choices stay hidden until reveal). */
-  lockedIn: PlayerId[];
   /** Set during the 'reveal' phase only. */
   revealed: {
     correctIndex: number;
@@ -202,8 +200,6 @@ export interface GameState {
     next: NextStep | null; // what happens after 'reveal' / 'chance' / 'moving'
     logSeq: number;
     moveSeq: number;
-    answerTimes: Record<PlayerId, number>; // face-off lock-in times
-    answerChoices: Record<PlayerId, number>; // face-off hidden choices
   };
 }
 

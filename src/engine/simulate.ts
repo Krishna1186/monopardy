@@ -28,7 +28,9 @@ export interface SimResult {
   questionsAsked: number;
 }
 
-export function simulateGame(players: number, seed: number, bots: BotProfile[] = [], maxRounds = 200): SimResult {
+export function simulateGame(
+  players: number, seed: number, bots: BotProfile[] = [], maxRounds = 200, onState?: (s: GameState) => void,
+): SimResult {
   const rng = new Rng(seed ^ 0x9e3779b9);
   let now = 1_000_000;
   let s: GameState = createGame('SIM', seed);
@@ -37,6 +39,7 @@ export function simulateGame(players: number, seed: number, bots: BotProfile[] =
     const r = reduce(s, a, by, now);
     if (r.error) throw new Error(`${a.type} by ${by}: ${r.error} (phase ${s.phase})`);
     s = r.state;
+    onState?.(s);
   };
   ids.forEach((id) => act({ type: 'JOIN', name: id }, id));
   act({ type: 'START' }, ids[0]);
@@ -87,10 +90,11 @@ export function simulateGame(players: number, seed: number, bots: BotProfile[] =
         const q = s.rentQuote!;
         let pick: Difficulty | null = null;
         if (policy === 'smart') {
-          // Pick the difficulty with the best expected payment, assuming the owner is equally skilled.
+          // Pick the difficulty with the best expected payment, assuming the owner is equally skilled
+          // and each side wins the buzz half the time: P(win) = 0.5 * acc + 0.5 * (1 - acc) = 0.5.
           let best = q.total;
           for (const d of ['easy', 'medium', 'hard'] as const) {
-            const pWin = acc[d] * (1 - acc[d] * 0.5);
+            const pWin = 0.5 * acc[d] + 0.5 * (1 - acc[d]);
             const exp = pWin * q.challenge[d].ifWin + (1 - pWin) * q.challenge[d].ifLose;
             if (exp < best) { best = exp; pick = d; }
           }
@@ -101,11 +105,14 @@ export function simulateGame(players: number, seed: number, bots: BotProfile[] =
       }
       case 'faceoff': {
         const f = s.faceoff!;
-        // Random lock-in order.
-        const order = rng.next() < 0.5 ? [f.challengerId, f.ownerId] : [f.ownerId, f.challengerId];
-        for (const id of order) {
-          now += 500;
-          act({ type: 'ANSWER', choice: guess(id, f.difficulty) }, id);
+        const aq = s.activeQuestion!;
+        if (aq.answeringPlayerId) {
+          act({ type: 'ANSWER', choice: guess(aq.answeringPlayerId, f.difficulty) }, aq.answeringPlayerId);
+        } else {
+          // Each side buzzes 85% of the time; random order decides who is faster.
+          const buzzers = rng.shuffle([f.challengerId, f.ownerId]).filter(() => rng.next() < 0.85);
+          if (buzzers.length) act({ type: 'BUZZ' }, buzzers[0]);
+          else { now = s.phaseDeadline!; act({ type: 'TICK' }, null); }
         }
         break;
       }

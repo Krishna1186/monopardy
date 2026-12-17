@@ -46,8 +46,6 @@ export function createGame(roomId: string, seed: number): GameState {
       next: null,
       logSeq: 0,
       moveSeq: 0,
-      answerTimes: {},
-      answerChoices: {},
     },
   };
 }
@@ -180,13 +178,14 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
     }
     case 'ANSWER': return answer(ctx, senderId, action.choice);
     case 'BUZZ': {
-      requirePhase(s, 'buzzer');
+      if (s.phase !== 'buzzer' && s.phase !== 'faceoff') reject(`Not allowed during ${s.phase}`);
       if (!senderId || !s.buzzerEligible.includes(senderId)) reject('You cannot buzz now');
       const aq = s.activeQuestion!;
       aq.answeringPlayerId = senderId;
       aq.deadline = ctx.now + TIMING.buzzAnswerMs;
       s.buzzerEligible = [];
-      setPhase(ctx, 'question', aq.deadline);
+      // A face-off stays in 'faceoff' while the first buzzer answers.
+      setPhase(ctx, s.phase === 'faceoff' ? 'faceoff' : 'question', aq.deadline);
       return true;
     }
     case 'BUY': {
@@ -330,8 +329,6 @@ function clearTransient(s: GameState) {
   s.chance = null;
   s.reveal = null;
   s.internal.next = null;
-  s.internal.answerTimes = {};
-  s.internal.answerChoices = {};
 }
 
 function startTurn(ctx: Ctx, playerId: PlayerId) {
@@ -416,7 +413,7 @@ function land(ctx: Ctx) {
       answeringPlayerId: allPlay ? null : p.id,
       triedPlayerIds: [],
       deadline: ctx.now + TIMING.chanceIntroMs,
-      lockedIn: [],
+     
       revealed: null,
     };
     s.internal.next = { kind: 'askChance' };
@@ -429,7 +426,7 @@ function land(ctx: Ctx) {
     const deadline = ctx.now + TIMING.questionMs[tile.difficulty];
     s.activeQuestion = {
       question, context: { kind: 'gatekeeper', tileIndex: tile.index }, value: tile.price,
-      answeringPlayerId: p.id, triedPlayerIds: [], deadline, lockedIn: [], revealed: null,
+      answeringPlayerId: p.id, triedPlayerIds: [], deadline, revealed: null,
     };
     setPhase(ctx, 'question', deadline);
     return;
@@ -468,13 +465,13 @@ function openBuzzer(ctx: Ctx, candidates: PlayerId[]) {
 
 function answer(ctx: Ctx, senderId: PlayerId | null, choice: number): boolean {
   const { s } = ctx;
-  if (s.phase === 'faceoff') return faceoffAnswer(ctx, senderId, choice);
-  requirePhase(s, 'question');
+  if (s.phase !== 'question' && s.phase !== 'faceoff') reject(`Not allowed during ${s.phase}`);
   const aq = s.activeQuestion!;
   if (!senderId || senderId !== aq.answeringPlayerId) reject('Not your question');
   if (!Number.isInteger(choice) || choice < 0 || choice >= aq.question.options.length) reject('Invalid choice');
   if (aq.question.struckOptions.includes(choice)) reject('That option is already ruled out');
-  resolveAnswer(ctx, senderId, choice);
+  if (s.phase === 'faceoff') resolveFaceoff(ctx, senderId, choice);
+  else resolveAnswer(ctx, senderId, choice);
   return true;
 }
 
@@ -558,10 +555,10 @@ function afterReveal(ctx: Ctx) {
   const { s } = ctx;
   const next = s.internal.next;
   s.reveal = null;
-  s.activeQuestion = null;
   s.internal.next = null;
   if (!next || next.kind === 'endTurn') return endTurn(ctx);
   if (next.kind === 'buy') {
+    // The answered question stays in activeQuestion (with `revealed`) so the deed card can show it.
     const p = getPlayer(s, next.playerId)!;
     const tile = s.tiles[next.tileIndex];
     const deadline = ctx.now + TIMING.buyDecisionMs;
@@ -632,49 +629,43 @@ function challenge(ctx: Ctx, difficulty: Difficulty) {
   const quote = s.rentQuote!;
   const tile = s.tiles[quote.tileIndex];
   const question = drawTileQuestion(tile.name, difficulty, s.internal.usedQuestions, rng);
-  const deadline = ctx.now + TIMING.questionMs[difficulty];
+  const deadline = ctx.now + TIMING.faceoffBuzzMs;
   s.faceoff = { challengerId: s.currentPlayerId!, ownerId: quote.ownerId, difficulty, tileIndex: tile.index, quote, winnerId: null };
   s.activeQuestion = {
     question, context: { kind: 'faceoff', tileIndex: tile.index }, value: quote.total,
-    answeringPlayerId: null, triedPlayerIds: [], deadline, lockedIn: [], revealed: null,
+    answeringPlayerId: null, triedPlayerIds: [], deadline, revealed: null,
   };
-  s.internal.answerTimes = {};
-  s.internal.answerChoices = {};
+  // Both players race to buzz; whoever buzzes first answers.
+  s.buzzerEligible = [s.currentPlayerId!, quote.ownerId];
   s.rentDeadline = null;
   setPhase(ctx, 'faceoff', deadline);
 }
 
-function faceoffAnswer(ctx: Ctx, senderId: PlayerId | null, choice: number): boolean {
-  const { s } = ctx;
-  const f = s.faceoff!;
-  const aq = s.activeQuestion!;
-  if (!senderId || (senderId !== f.challengerId && senderId !== f.ownerId)) reject('Not in this face-off');
-  if (aq.lockedIn.includes(senderId)) reject('Already locked in');
-  if (!Number.isInteger(choice) || choice < 0 || choice >= aq.question.options.length) reject('Invalid choice');
-  aq.lockedIn.push(senderId);
-  s.internal.answerChoices[senderId] = choice;
-  s.internal.answerTimes[senderId] = ctx.now;
-  if (aq.lockedIn.length === 2) resolveFaceoff(ctx);
-  return true;
-}
-
-function resolveFaceoff(ctx: Ctx) {
+/**
+ * Settles a face-off. `answererId` buzzed first and chose `choice` (-1 = ran
+ * out of time); null means nobody buzzed. A right answer wins for the
+ * answerer, a wrong one hands the win to the other player, and silence
+ * means the owner holds the tile.
+ */
+function resolveFaceoff(ctx: Ctx, answererId: PlayerId | null, choice: number) {
   const { s } = ctx;
   const f = s.faceoff!;
   const aq = s.activeQuestion!;
   const correctIndex = correctIndexOf(aq.question);
-  const choiceOf = (id: PlayerId) => s.internal.answerChoices[id] ?? -1;
-  const timeOf = (id: PlayerId) => s.internal.answerTimes[id] ?? Number.POSITIVE_INFINITY;
-  const cCorrect = choiceOf(f.challengerId) === correctIndex;
-  const oCorrect = choiceOf(f.ownerId) === correctIndex;
-  // Challenger must be right, and either the owner is wrong or the challenger locked in first.
-  const challengerWins = cCorrect && (!oCorrect || timeOf(f.challengerId) < timeOf(f.ownerId));
+  const correct = answererId !== null && choice === correctIndex;
+  let winnerId: PlayerId;
+  if (answererId === null) winnerId = f.ownerId;
+  else if (correct) winnerId = answererId;
+  else winnerId = answererId === f.challengerId ? f.ownerId : f.challengerId;
+  const challengerWins = winnerId === f.challengerId;
   const tile = s.tiles[f.tileIndex];
   const amount = challengerWins ? f.quote.challenge[f.difficulty].ifWin : f.quote.challenge[f.difficulty].ifLose;
 
+  if (answererId !== null) log(ctx, { type: 'answer', playerId: answererId, correct });
   if (challengerWins) {
     tile.streak = 0;
-  } else if (oCorrect) {
+  } else if (answererId !== null) {
+    // An owner win counts towards the streak only when the question was actually played.
     tile.streak += 1;
     if (tile.streak >= ECONOMY.streakLength) {
       tile.rentMultiplier = Math.round(tile.rentMultiplier * (1 + ECONOMY.streakIncrease) * 1000) / 1000;
@@ -684,16 +675,20 @@ function resolveFaceoff(ctx: Ctx) {
     }
   }
   const paid = amount > 0 ? transfer(ctx, f.challengerId, f.ownerId, amount) : 0;
-  const winnerId = challengerWins ? f.challengerId : f.ownerId;
   log(ctx, { type: 'faceoffResult', challengerId: f.challengerId, ownerId: f.ownerId, winnerId, difficulty: f.difficulty, paid });
   const cName = getPlayer(s, f.challengerId)?.name ?? 'Challenger';
   const oName = getPlayer(s, f.ownerId)?.name ?? 'Owner';
   const message = challengerWins
     ? (paid === 0 ? `${cName} wins the face-off and pays nothing` : `${cName} wins the face-off and pays ${paid}`)
-    : `${oName} defends the tile. ${cName} pays ${paid}`;
-  showReveal(ctx, correctIndex, [f.challengerId, f.ownerId].map((id) => ({
-    playerId: id, choice: choiceOf(id), correct: choiceOf(id) === correctIndex,
-  })), winnerId, message, { kind: 'endTurn' });
+    : answererId === null
+      ? `Nobody buzzed. ${oName} holds the tile and ${cName} pays ${paid}`
+      : `${oName} defends the tile. ${cName} pays ${paid}`;
+  const answers = answererId === null ? [] : [{ playerId: answererId, choice, correct }];
+  // Show the answerer's pick on the card, even when the win went to the other player.
+  showReveal(ctx, correctIndex, answers, winnerId, message, { kind: 'endTurn' });
+  if (aq.revealed && answererId !== null) {
+    aq.revealed = { correctIndex, chosenIndex: choice >= 0 ? choice : null, byPlayerId: answererId, correct };
+  }
 }
 
 /* ---------------------------- timers ---------------------------- */
@@ -714,7 +709,11 @@ function tick(ctx: Ctx): boolean {
       return true;
     }
     case 'rent': payRent(ctx); return true;
-    case 'faceoff': resolveFaceoff(ctx); return true;
+    case 'faceoff': {
+      const who = s.activeQuestion!.answeringPlayerId;
+      resolveFaceoff(ctx, who, -1);
+      return true;
+    }
     case 'reveal': afterReveal(ctx); return true;
     default: return false;
   }
