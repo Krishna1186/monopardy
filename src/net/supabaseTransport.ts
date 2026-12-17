@@ -8,8 +8,7 @@ async function getClient(url: string, anonKey: string): Promise<SupabaseClient> 
   if (!client) {
     const { createClient } = await import('@supabase/supabase-js');
     client = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      realtime: { params: { eventsPerSecond: 20 } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
   }
   return client;
