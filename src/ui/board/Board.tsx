@@ -63,6 +63,16 @@ function overviewScale(w: number, h: number) {
   return Math.min((w * (w < 700 ? 0.97 : 0.9)) / diamondW, (h - 190) / diamondH, 1.25);
 }
 
+const isCompact = (w: number, h: number) => w < 700 && h > w;
+
+/** Where the camera rests between turns. Phones in portrait follow the active token, zoomed in. */
+function restTarget(w: number, h: number, follow: number | null, wide: boolean) {
+  const fit = overviewScale(w, h);
+  if (!isCompact(w, h) || wide || follow === null) return { s: fit, px: 0, py: 0, oy: 18 };
+  const c = centerOf(follow);
+  return { s: fit * 2.05, px: c.x * 0.82, py: c.y * 0.82, oy: 30 };
+}
+
 export const Board = forwardRef<
   BoardHandle,
   {
@@ -71,8 +81,12 @@ export const Board = forwardRef<
     players: Player[];
     currentPlayerId: string | null;
     focused: number | null;
+    /** tile the camera follows on phones (the current player's) */
+    follow?: number | null;
+    /** show the whole board on phones instead of following */
+    wide?: boolean;
   }
->(function Board({ tiles, groups, players, currentPlayerId, focused }, ref) {
+>(function Board({ tiles, groups, players, currentPlayerId, focused, follow = null, wide = false }, ref) {
   const vp = useViewport();
   const cam: Camera = {
     s: useMotionValue(overviewScale(vp.w, vp.h) * 0.6),
@@ -83,6 +97,9 @@ export const Board = forwardRef<
     oy: useMotionValue(30),
   };
   const focusRef = useRef<number | null>(null);
+  const hopping = useRef(false);
+  const restRef = useRef({ follow, wide });
+  restRef.current = { follow, wide };
   const tokens = useRef(new Map<string, TokenCtl>());
 
   const transform = useTransform(
@@ -95,16 +112,22 @@ export const Board = forwardRef<
     ([rx, rz]: number[]) => `rotateZ(${-rz}deg) rotateX(${-rx}deg)`,
   );
 
-  // intro sweep + keep overview fitted on resize
+  // intro sweep, refit on resize, follow the active player on phones
+  const first = useRef(true);
   useEffect(() => {
-    if (focusRef.current !== null) return;
-    const s = overviewScale(vp.w, vp.h);
-    const opts = { duration: 1.4, ease: [0.22, 1, 0.36, 1] as const };
-    animate(cam.s, s, opts);
+    if (focusRef.current !== null || hopping.current) return;
+    const t = restTarget(vp.w, vp.h, follow, wide);
+    const opts = first.current
+      ? { duration: 1.4, ease: [0.22, 1, 0.36, 1] as const }
+      : { duration: 0.8, ease: [0.65, 0, 0.35, 1] as const };
+    first.current = false;
+    animate(cam.s, t.s, opts);
     animate(cam.rz, ISO.rz, opts);
-    animate(cam.oy, 18, opts);
+    animate(cam.px, t.px, opts);
+    animate(cam.py, t.py, opts);
+    animate(cam.oy, t.oy, opts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vp.w, vp.h]);
+  }, [vp.w, vp.h, follow, wide]);
 
   const seatOf = useMemo(() => new Map(players.map((p, i) => [p.id, i])), [players]);
 
@@ -115,6 +138,10 @@ export const Board = forwardRef<
         const t = tokens.current.get(playerId);
         if (!t) return;
         const seat = SEAT_OFFSET[seatOf.get(playerId) ?? 0];
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const track = isCompact(w, h) && !restRef.current.wide && focusRef.current === null;
+        hopping.current = true;
         for (let i = 0; i < path.length; i++) {
           const c = centerOf(path[i]);
           const last = i === path.length - 1;
@@ -122,6 +149,11 @@ export const Board = forwardRef<
           const oyy = last ? seat[1] : 0;
           sfx.hop(i);
           const d = 0.34;
+          if (track) {
+            const r = restTarget(w, h, path[i], false);
+            animate(cam.px, r.px, { duration: d + 0.1, ease: 'easeInOut' });
+            animate(cam.py, r.py, { duration: d + 0.1, ease: 'easeInOut' });
+          }
           await Promise.all([
             animate(t.x, c.x + ox, { duration: d, ease: 'easeInOut' }),
             animate(t.y, c.y + oyy, { duration: d, ease: 'easeInOut' }),
@@ -130,21 +162,22 @@ export const Board = forwardRef<
           animate(t.squash, [0.78, 1.08, 1], { duration: 0.22 });
           await new Promise((r) => setTimeout(r, 40));
         }
+        hopping.current = false;
         sfx.land();
       },
       async focus(tile) {
         focusRef.current = tile;
         const ease = [0.65, 0, 0.35, 1] as const;
         if (tile === null) {
-          const s = overviewScale(window.innerWidth, window.innerHeight);
+          const r = restTarget(window.innerWidth, window.innerHeight, restRef.current.follow, restRef.current.wide);
           sfx.whoosh();
           await Promise.all([
-            animate(cam.s, s, { duration: 1, ease }),
+            animate(cam.s, r.s, { duration: 1, ease }),
             animate(cam.rx, ISO.rx, { duration: 1, ease }),
             animate(cam.rz, ISO.rz, { duration: 1, ease }),
-            animate(cam.px, 0, { duration: 1, ease }),
-            animate(cam.py, 0, { duration: 1, ease }),
-            animate(cam.oy, 18, { duration: 1, ease }),
+            animate(cam.px, r.px, { duration: 1, ease }),
+            animate(cam.py, r.py, { duration: 1, ease }),
+            animate(cam.oy, r.oy, { duration: 1, ease }),
           ]);
           return;
         }

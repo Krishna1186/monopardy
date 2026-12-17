@@ -28,6 +28,7 @@ export function GameScreen({ api }: { api: GameApi }) {
   const lastMoveId = useRef(state.lastMove?.id ?? null);
   const [muted, setMuted] = useState(sfx.isMuted());
   const [showLog, setShowLog] = useState(false);
+  const [wide, setWide] = useState(false);
 
   const current = state.players.find((p) => p.id === state.currentPlayerId);
   const hotseat = api.localIds.length > 1;
@@ -82,6 +83,11 @@ export function GameScreen({ api }: { api: GameApi }) {
     const t = setTimeout(() => setBanner(null), 2000);
     return () => clearTimeout(t);
   }, [state.currentPlayerId, state.phase === 'gameover']);
+
+  // the tile a phone camera follows: hold the old one until a new move has finished hopping
+  const stableFollow = useRef<number | null>(null);
+  const movePending = !!state.lastMove && state.lastMove.id !== lastMoveId.current;
+  if (!moving && !movePending && current) stableFollow.current = current.position;
 
   const tile = current ? state.tiles[current.position] : null;
   const group = state.groups.find((g) => g.id === tile?.groupId);
@@ -144,6 +150,8 @@ export function GameScreen({ api }: { api: GameApi }) {
         players={state.players}
         currentPlayerId={state.currentPlayerId}
         focused={focus}
+        follow={stableFollow.current}
+        wide={wide}
       />
 
       <AnimatePresence>
@@ -166,6 +174,9 @@ export function GameScreen({ api }: { api: GameApi }) {
           }}
         >
           <SpeakerIcon off={muted} />
+        </button>
+        <button className="icon-btn phone-only" aria-label={wide ? 'Follow the player' : 'Show the whole board'} aria-pressed={wide} onClick={() => setWide((w) => !w)}>
+          <BoardIcon wide={wide} />
         </button>
         <button className="icon-btn" aria-label="Game log" onClick={() => setShowLog((s) => !s)}>
           <LogIcon />
@@ -221,6 +232,20 @@ function SpeakerIcon({ off }: { off: boolean }) {
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
       {off ? <path d="M17 9l5 6M22 9l-5 6" /> : <path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" />}
+    </svg>
+  );
+}
+function BoardIcon({ wide }: { wide: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      {wide ? (
+        <>
+          <circle cx="12" cy="12" r="3.5" />
+          <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+        </>
+      ) : (
+        <path d="M12 3l9 9-9 9-9-9z M8 8l8 8M16 8l-8 8" />
+      )}
     </svg>
   );
 }
