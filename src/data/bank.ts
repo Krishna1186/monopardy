@@ -10,7 +10,8 @@ import type { Difficulty } from '../shared/types';
  *  - medium: someone who follows the topic casually would know it
  *  - hard:   needs real interest or specialist knowledge of the topic
  */
-export type Row = [prompt: string, answer: string, w1: string, w2: string, w3: string];
+/** [prompt, correct answer, wrong, wrong, wrong, fun fact]. The fun fact is shown on the back of the card after the reveal. */
+export type Row = [prompt: string, answer: string, w1: string, w2: string, w3: string, fact?: string];
 
 export interface BankQuestion {
   /** Stable id: topic slug + hash of the prompt, so it survives reordering and new packs. */
@@ -22,6 +23,8 @@ export interface BankQuestion {
   prompt: string;
   answer: string;
   wrong: [string, string, string];
+  /** One to three plain sentences shown after the answer is revealed. Empty only while a pack is being drafted. */
+  fact: string;
 }
 
 export interface TopicRows {
@@ -85,6 +88,7 @@ export function expandTopic(topic: string, rows: Partial<TopicRows>, pack = 'cor
         prompt: r[0],
         answer: r[1],
         wrong: [r[2], r[3], r[4]],
+        fact: r[5] ?? '',
       });
     });
   }
