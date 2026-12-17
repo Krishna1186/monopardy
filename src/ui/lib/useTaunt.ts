@@ -6,13 +6,18 @@ import { TAUNT_SHOW_MS } from '../components/taunts';
 export function useTaunt(p: Player): { id: string; key: number } | null {
   const seen = useRef(p.taunt?.seq ?? null);
   const [shown, setShown] = useState<{ id: string; key: number } | null>(null);
+  const id = p.taunt?.id;
+  const seq = p.taunt?.seq;
   useEffect(() => {
-    const t = p.taunt;
-    if (!t || t.seq === seen.current) return;
-    seen.current = t.seq;
-    setShown({ id: t.id, key: t.seq });
+    if (id == null || seq == null || seq === seen.current) return;
+    seen.current = seq;
+    setShown({ id, key: seq });
+  }, [id, seq]);
+  // the hide timer lives on the shown taunt, so state updates in between can't cancel it
+  useEffect(() => {
+    if (!shown) return;
     const h = setTimeout(() => setShown(null), TAUNT_SHOW_MS);
     return () => clearTimeout(h);
-  }, [p.taunt]);
+  }, [shown]);
   return shown;
 }

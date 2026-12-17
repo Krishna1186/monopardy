@@ -44,6 +44,8 @@ export function PlayerSheet({ state, player, me, onClose }: { state: GameState; 
           </button>
         </div>
 
+        <RoundStrip state={state} />
+
         {owned.length === 0 ? (
           <p className="psheet-empty">No properties yet.</p>
         ) : (
@@ -79,5 +81,30 @@ export function PlayerSheet({ state, player, me, onClose }: { state: GameState; 
         )}
       </motion.div>
     </motion.div>
+  );
+}
+
+/** Which round the game is in, and the Brain Fever rent multiplier once it kicks in. */
+function RoundStrip({ state }: { state: GameState }) {
+  const round = state.round ?? 1;
+  const from = state.feverFromRound;
+  const mult = state.rentMultiplier ?? 1;
+  const pct = Math.round((mult - 1) * 100);
+  const on = mult > 1.0001;
+  return (
+    <div className={`psheet-round${on ? ' hot' : ''}`}>
+      <span className="psheet-round-n">
+        Round <b>{round}</b>
+      </span>
+      <span className="psheet-round-fever">
+        {on
+          ? <>Brain Fever: all rents <b>x{mult.toFixed(2)}</b> (+{pct}%)</>
+          : from
+            ? from - round === 1
+              ? <>Brain Fever starts next round: rents +15% every round</>
+              : <>Brain Fever from round {from}: rents +15% every round</>
+            : null}
+      </span>
+    </div>
   );
 }

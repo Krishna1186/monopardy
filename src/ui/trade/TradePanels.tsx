@@ -427,9 +427,13 @@ export function TradeToast({ state: s }: { state: GameState }) {
     if (!r || r.id === seen.current) return;
     seen.current = r.id;
     setShown(r);
+  }, [r]);
+  // keyed on the shown toast so a new state broadcast can't cancel the hide timer
+  useEffect(() => {
+    if (!shown) return;
     const k = setTimeout(() => setShown(null), 3600);
     return () => clearTimeout(k);
-  }, [r]);
+  }, [shown?.id]);
   return (
     <AnimatePresence>
       {shown && (

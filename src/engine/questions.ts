@@ -78,6 +78,11 @@ export function drawChanceQuestion(difficulty: Difficulty, used: string[], rng: 
   return toPublic(q, rng);
 }
 
+/** The fun fact for the back of a revealed card, or null if the question has none. */
+export function funFactOf(questionId: string): string | null {
+  return QUESTIONS_BY_ID.get(questionId)?.fact || null;
+}
+
 /** Index of the correct option in a shown question. */
 export function correctIndexOf(q: PublicQuestion): number {
   const bank = QUESTIONS_BY_ID.get(q.id);
