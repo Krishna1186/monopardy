@@ -1,0 +1,243 @@
+/**
+ * Shared contract between the rules engine (src/engine), the realtime layer
+ * (src/net) and the UI (src/ui). Everything in GameState is plain JSON so it
+ * can be broadcast as-is. See docs/API.md for the full walkthrough.
+ */
+
+export type PlayerId = string;
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+export type Phase =
+  | 'lobby' // waiting for players, host presses start
+  | 'rolling' // current player must ROLL
+  | 'moving' // token is hopping along lastMove.path (UI animates, host waits)
+  | 'question' // activeQuestion.answeringPlayerId must ANSWER
+  | 'buzzer' // buzzerEligible players race to BUZZ
+  | 'buy' // pendingBuy.playerId may BUY or PASS
+  | 'rent' // current player must PAY_RENT or CHALLENGE
+  | 'faceoff' // challenger and owner both ANSWER the same question
+  | 'chance' // chance card shown (intro beat), then becomes question/buzzer
+  | 'reveal' // answer is shown for a beat, then the game moves on
+  | 'gameover';
+
+export type PlayerColor = 'coral' | 'sky' | 'sun' | 'lilac';
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  color: PlayerColor;
+  position: number; // tile index 0..19
+  brainCells: number;
+  eliminated: boolean; // "braindead"
+  isHost: boolean;
+  connected: boolean;
+  joinedAt: number;
+}
+
+export type TileKind = 'start' | 'property' | 'chance';
+
+export interface Tile {
+  index: number; // 0..19, 0 = Start corner, clockwise; corners are 0, 5, 10, 15
+  kind: TileKind;
+  name: string; // subtopic, e.g. "Norse Mythology"
+  groupId: string | null; // e.g. "mythology"
+  price: number; // 0 for non-property tiles
+  baseRent: number;
+  rentMultiplier: number; // starts at 1, x1.1 each time the owner wins 3 face-offs in a row
+  rentBumps: number; // how many +10% streak bumps have been applied
+  rent: number; // current rent to show on the tile (0 when unowned), includes group, streak and Brain Fever
+  ownerId: PlayerId | null;
+  streak: number; // owner face-off wins in a row on this tile (resets after the bonus is applied)
+  difficulty: Difficulty; // gatekeeper difficulty, set by price
+}
+
+export interface Group {
+  id: string;
+  name: string; // broad topic, e.g. "Mythology"
+  color: string; // hex, used for the tile band
+  tiles: number[]; // tile indexes
+}
+
+/** A question as shown to players. The answer is derived from the bank by id + order. */
+export interface PublicQuestion {
+  id: string;
+  topic: string; // subtopic name, or chance category
+  prompt: string;
+  options: string[]; // 4 options, already shuffled
+  difficulty: Difficulty;
+  /** Option indexes that are greyed out (a wrong answer already given before a buzz). */
+  struckOptions: number[];
+}
+
+export type QuestionContext =
+  | { kind: 'gatekeeper'; tileIndex: number }
+  | { kind: 'chance'; allPlay: boolean; reward: number }
+  | { kind: 'faceoff'; tileIndex: number };
+
+export interface ActiveQuestion {
+  question: PublicQuestion;
+  context: QuestionContext;
+  value: number; // brain cells at stake: tile price, chance reward, or rent in a face-off
+  answeringPlayerId: PlayerId | null; // null while the buzzer is open
+  triedPlayerIds: PlayerId[]; // players who already answered wrong (locked out of the buzzer)
+  deadline: number; // epoch ms
+  /** Face-off only: who has locked in an answer (choices stay hidden until reveal). */
+  lockedIn: PlayerId[];
+  /** Set during the 'reveal' phase only. */
+  revealed: {
+    correctIndex: number;
+    chosenIndex: number | null;
+    byPlayerId: PlayerId | null;
+    correct: boolean;
+  } | null;
+}
+
+export interface Reveal {
+  questionId: string;
+  correctIndex: number;
+  /** Each player's answer, -1 if they ran out of time. */
+  answers: { playerId: PlayerId; choice: number; correct: boolean }[];
+  winnerId: PlayerId | null;
+  message: string; // human-readable outcome line, e.g. "Asha wins the face-off"
+}
+
+export interface RentQuote {
+  tileIndex: number;
+  ownerId: PlayerId;
+  base: number;
+  groupBonus: number; // extra from owning the full group (rent doubles)
+  streakBonus: number; // extra from the 10% streak increases
+  inflationBonus: number; // extra from Brain Fever (late-game rent inflation)
+  total: number;
+  /** What the challenger pays at each difficulty if they win / lose the face-off. */
+  challenge: Record<Difficulty, { ifWin: number; ifLose: number }>;
+}
+
+export interface Faceoff {
+  challengerId: PlayerId;
+  ownerId: PlayerId;
+  difficulty: Difficulty;
+  tileIndex: number;
+  quote: RentQuote;
+  winnerId: PlayerId | null; // set at reveal
+}
+
+export interface ChanceCard {
+  allPlay: boolean;
+  difficulty: Difficulty;
+  reward: number;
+}
+
+export interface PendingBuy {
+  playerId: PlayerId;
+  tileIndex: number;
+  price: number;
+  canAfford: boolean;
+  deadline: number;
+}
+
+export interface LastMove {
+  playerId: PlayerId;
+  from: number;
+  roll: number;
+  path: number[]; // tile indexes visited after `from`, last one is the landing tile
+  passedStart: boolean;
+  id: number; // increments every move, so the UI can tell a new move apart
+}
+
+export type GameEvent =
+  | { type: 'roll'; playerId: PlayerId; roll: number }
+  | { type: 'passStart'; playerId: PlayerId; amount: number }
+  | { type: 'bought'; playerId: PlayerId; tileIndex: number; price: number }
+  | { type: 'declined'; playerId: PlayerId; tileIndex: number }
+  | { type: 'unclaimed'; tileIndex: number }
+  | { type: 'rentPaid'; from: PlayerId; to: PlayerId; amount: number; tileIndex: number }
+  | { type: 'faceoffResult'; challengerId: PlayerId; ownerId: PlayerId; winnerId: PlayerId; difficulty: Difficulty; paid: number }
+  | { type: 'streakBonus'; tileIndex: number; multiplier: number }
+  | { type: 'chanceWin'; playerId: PlayerId; amount: number }
+  | { type: 'chanceMiss'; playerId: PlayerId | null }
+  | { type: 'answer'; playerId: PlayerId; correct: boolean }
+  | { type: 'eliminated'; playerId: PlayerId }
+  | { type: 'winner'; playerId: PlayerId }
+  | { type: 'info'; text: string };
+
+export interface LogEntry {
+  id: string;
+  at: number;
+  text: string; // ready-to-show line, e.g. "Asha bought Bollywood for 220"
+  playerId?: PlayerId; // main player involved
+  tone: 'gain' | 'loss' | 'neutral';
+  event: GameEvent; // structured version
+}
+
+export interface GameState {
+  id: string; // room code
+  version: number; // increments on every change
+  phase: Phase;
+  hostId: PlayerId | null;
+  players: Player[];
+  turnOrder: PlayerId[];
+  currentPlayerId: PlayerId | null;
+  round: number;
+  tiles: Tile[];
+  groups: Group[];
+  dice: number[] | null; // last roll (one die, see ECONOMY.diceCount)
+  rollId: number; // increments each roll so the UI can replay the dice even on the same number
+  lastMove: LastMove | null;
+  activeQuestion: ActiveQuestion | null;
+  buzzerEligible: PlayerId[]; // who may BUZZ right now
+  pendingBuy: PendingBuy | null;
+  rentQuote: RentQuote | null; // set in 'rent' phase
+  rentDeadline: number | null;
+  faceoff: Faceoff | null;
+  chance: ChanceCard | null; // set while a chance card is in play
+  reveal: Reveal | null;
+  phaseDeadline: number | null; // when the host auto-advances the current phase
+  winnerId: PlayerId | null;
+  log: LogEntry[]; // newest last, capped
+  /** Internal bookkeeping (still public, the bank ships with the client anyway). */
+  internal: {
+    rngState: number;
+    usedQuestions: string[];
+    next: NextStep | null; // what happens after 'reveal' / 'chance' / 'moving'
+    logSeq: number;
+    moveSeq: number;
+    answerTimes: Record<PlayerId, number>; // face-off lock-in times
+    answerChoices: Record<PlayerId, number>; // face-off hidden choices
+  };
+}
+
+export type NextStep =
+  | { kind: 'land' }
+  | { kind: 'endTurn' }
+  | { kind: 'buy'; playerId: PlayerId; tileIndex: number }
+  | { kind: 'openBuzzer' }
+  | { kind: 'askChance' };
+
+/** Actions a client can dispatch. The host stamps the sender id. */
+export type Action =
+  | { type: 'JOIN'; name: string }
+  | { type: 'LEAVE' }
+  | { type: 'START' }
+  | { type: 'ROLL' }
+  | { type: 'ANSWER'; choice: number }
+  | { type: 'BUZZ' }
+  | { type: 'BUY' }
+  | { type: 'PASS' }
+  | { type: 'PAY_RENT' }
+  | { type: 'CHALLENGE'; difficulty: Difficulty }
+  | { type: 'CONTINUE' } // current player skips the chance-card intro
+  | { type: 'RESTART' };
+
+/** Actions only the host itself issues (timers, presence). */
+export type SystemAction =
+  | { type: 'TICK' }
+  | { type: 'PRESENCE'; connected: PlayerId[] }
+  | { type: 'SET_HOST'; playerId: PlayerId };
+
+export type AnyAction = Action | SystemAction;
+
+export interface ActionResult {
+  state: GameState;
+  error?: string; // set when the action was rejected; state is unchanged
+}

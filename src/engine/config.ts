@@ -1,0 +1,136 @@
+import type { Difficulty, Group, Tile } from '../shared/types';
+
+/**
+ * Economy and timing. All numbers are tuned against a starting purse of 2000
+ * brain cells and a 500 bonus for crossing Start. See docs/ECONOMY.md for the
+ * reasoning and the simulation that backs these values (npm run simulate).
+ */
+export const ECONOMY = {
+  startingBrainCells: 2000,
+  passStartBonus: 500,
+  maxPlayers: 4,
+  minPlayers: 2,
+  diceCount: 1,
+  diceSides: 6,
+  /** Rent as a share of price. Doubles when one owner holds the full group. */
+  rentRatio: 0.75,
+  groupRentMultiplier: 2,
+  /** Owner face-off wins in a row that trigger a rent increase, and its size. */
+  streakLength: 3,
+  streakIncrease: 0.1,
+  /**
+   * Rent inflation ("Brain Fever"): from this round on, every rent rises by
+   * this share each round (compounding). Without it the 500 Start bonus keeps
+   * everyone afloat forever; see docs/ECONOMY.md.
+   */
+  inflationStartRound: 8,
+  inflationPerRound: 0.15,
+  /** Share of rent the challenger still pays after WINNING a face-off. */
+  faceoffWinShare: { easy: 2 / 3, medium: 1 / 3, hard: 0 } as Record<Difficulty, number>,
+  /** Rent multiplier the challenger pays after LOSING a face-off (risk scales with the reward). */
+  faceoffLossMultiplier: { easy: 1, medium: 1.25, hard: 1.5 } as Record<Difficulty, number>,
+  /** Chance card rewards by difficulty. */
+  chanceReward: { easy: 100, medium: 200, hard: 300 } as Record<Difficulty, number>,
+  chanceAllPlayShare: 0.3,
+  chanceDifficultyWeights: { easy: 0.4, medium: 0.4, hard: 0.2 } as Record<Difficulty, number>,
+} as const;
+
+/** Milliseconds. The UI should use the deadlines in state, these are just the inputs. */
+export const TIMING = {
+  diceRollMs: 1100, // dice tumble before the first hop
+  hopMs: 380, // one tile hop
+  landingZoomMs: 1100, // camera zoom to the landing tile before the card appears
+  questionMs: { easy: 20000, medium: 22000, hard: 25000 } as Record<Difficulty, number>,
+  buzzerWindowMs: 8000,
+  buzzAnswerMs: 12000,
+  buyDecisionMs: 15000,
+  rentDecisionMs: 15000,
+  chanceIntroMs: 2500,
+  revealMs: 3200,
+  tickMs: 250,
+} as const;
+
+export const PLAYER_COLORS = ['coral', 'sky', 'sun', 'lilac'] as const;
+
+export const BOARD_SIZE = 20;
+export const CORNERS = [0, 5, 10, 15];
+
+interface GroupDef {
+  id: string;
+  name: string;
+  color: string;
+  tiles: { index: number; name: string; price: number }[];
+}
+
+/**
+ * Board, clockwise from Start. Prices rise towards the end of the lap.
+ * Two chance tiles (3 and 14). 17 properties in 7 topic groups.
+ */
+export const GROUP_DEFS: GroupDef[] = [
+  { id: 'food', name: 'Food & Flavours', color: '#c9a227', tiles: [
+    { index: 1, name: 'Street Food', price: 120 },
+    { index: 2, name: 'Mithai & Spices', price: 130 },
+  ] },
+  { id: 'mythology', name: 'Mythology', color: '#b5562f', tiles: [
+    { index: 4, name: 'Indian Mythology', price: 150 },
+    { index: 5, name: 'Greek Mythology', price: 160 },
+    { index: 6, name: 'Norse Mythology', price: 170 },
+  ] },
+  { id: 'geography', name: 'Geography', color: '#2f7fb5', tiles: [
+    { index: 7, name: 'Indian Geography', price: 190 },
+    { index: 8, name: 'World Landmarks', price: 200 },
+  ] },
+  { id: 'cinema', name: 'Cinema', color: '#8e3b6e', tiles: [
+    { index: 9, name: 'Bollywood', price: 220 },
+    { index: 10, name: 'South Indian Cinema', price: 230 },
+    { index: 11, name: 'Hollywood', price: 240 },
+  ] },
+  { id: 'musictv', name: 'Music & Television', color: '#d07a2a', tiles: [
+    { index: 12, name: 'Indian Music', price: 260 },
+    { index: 13, name: 'TV & OTT', price: 270 },
+  ] },
+  { id: 'history', name: 'History', color: '#6d5a3a', tiles: [
+    { index: 15, name: 'Ancient & Medieval India', price: 290 },
+    { index: 16, name: 'Freedom Struggle', price: 300 },
+    { index: 17, name: 'Modern India', price: 310 },
+  ] },
+  { id: 'sports', name: 'Sports', color: '#1f4e8c', tiles: [
+    { index: 18, name: 'Cricket', price: 340 },
+    { index: 19, name: 'Indian Sporting Legends', price: 360 },
+  ] },
+];
+
+export const CHANCE_TILES = [3, 14];
+
+export function difficultyForPrice(price: number): Difficulty {
+  if (price < 180) return 'easy';
+  if (price < 280) return 'medium';
+  return 'hard';
+}
+
+export function buildBoard(): { tiles: Tile[]; groups: Group[] } {
+  const tiles: Tile[] = [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    tiles.push({
+      index: i, kind: 'start', name: 'Start', groupId: null, price: 0, baseRent: 0,
+      rentMultiplier: 1, rentBumps: 0, rent: 0, ownerId: null, streak: 0, difficulty: 'easy',
+    });
+  }
+  for (const c of CHANCE_TILES) {
+    tiles[c] = { ...tiles[c], kind: 'chance', name: 'Chance' };
+  }
+  const groups: Group[] = GROUP_DEFS.map((g) => {
+    for (const t of g.tiles) {
+      tiles[t.index] = {
+        index: t.index, kind: 'property', name: t.name, groupId: g.id, price: t.price,
+        baseRent: Math.round((t.price * ECONOMY.rentRatio) / 5) * 5,
+        rentMultiplier: 1, rentBumps: 0, rent: 0, ownerId: null, streak: 0, difficulty: difficultyForPrice(t.price),
+      };
+    }
+    return { id: g.id, name: g.name, color: g.color, tiles: g.tiles.map((t) => t.index) };
+  });
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    if (tiles[i].kind === 'start' && i !== 0) throw new Error(`Board hole at ${i}`);
+  }
+  return { tiles, groups };
+}
