@@ -601,6 +601,16 @@ function resolveAnswer(ctx: Ctx, playerId: PlayerId, choice: number) {
   aq.triedPlayerIds.push(playerId);
   // Record the miss but not the option, so nobody buzzing next sees what was picked.
   (aq.misses ??= []).push({ playerId, timedOut: choice < 0 });
+  if (aq.context.kind === 'chance' && aq.context.allPlay) {
+    // Buzzing in on ALL PLAY is a gamble: a miss costs half the reward.
+    const p = getPlayer(s, playerId)!;
+    const amount = Math.min(p.brainCells, Math.round((aq.context.reward * ECONOMY.chanceAllPlayPenalty) / 5) * 5);
+    if (amount > 0) {
+      p.brainCells -= amount;
+      log(ctx, { type: 'chancePenalty', playerId, amount });
+      if (p.brainCells <= 0) eliminate(ctx, playerId);
+    }
+  }
   const passOn = aq.context.kind === 'gatekeeper' || (aq.context.kind === 'chance' && aq.context.allPlay);
   if (passOn && openBuzzer(ctx, alivePlayers(s).map((p) => p.id))) return;
 
@@ -1016,6 +1026,7 @@ function describe(s: GameState, e: GameEvent): { text: string; playerId?: Player
     case 'tradeEnded': return { text: e.reason, playerId: e.fromId, tone: 'neutral' };
     case 'streakBonus': return { text: `${t(e.tileIndex)} rent is up 10% after 3 correct defences`, tone: 'neutral' };
     case 'chanceWin': return { text: `${n(e.playerId)} won ${e.amount} from a chance card`, playerId: e.playerId, tone: 'gain' };
+    case 'chancePenalty': return { text: `${n(e.playerId)} lost ${e.amount} on the chance card`, playerId: e.playerId, tone: 'loss' };
     case 'chanceMiss': return { text: e.playerId ? `${n(e.playerId)} missed the chance card` : 'Nobody claimed the chance card', playerId: e.playerId ?? undefined, tone: 'neutral' };
     case 'answer': return { text: `${n(e.playerId)} answered ${e.correct ? 'correctly' : 'wrong'}`, playerId: e.playerId, tone: e.correct ? 'gain' : 'loss' };
     case 'eliminated': return { text: `${n(e.playerId)} is braindead`, playerId: e.playerId, tone: 'loss' };
