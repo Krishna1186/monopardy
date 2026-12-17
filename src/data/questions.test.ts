@@ -69,6 +69,16 @@ describe('question bank', () => {
     }
   });
 
+  it('has a plain, short fun fact for every question', () => {
+    for (const q of ALL_QUESTIONS) {
+      expect(q.fact.trim().length, `${q.id} has no fun fact`).toBeGreaterThan(20);
+      expect(q.fact.length, `${q.id} fun fact too long for the card`).toBeLessThanOrEqual(320);
+      expect(q.fact, `${q.id} fun fact should not use dashes`).not.toMatch(/[\u2012-\u2015]| - |--/);
+      expect(q.fact, `${q.id} fun fact should end with a full stop`).toMatch(/[.!?]$/);
+      expect(q.fact.trim(), q.id).toBe(q.fact);
+    }
+  });
+
   it('has well-formed packs', () => {
     const ids = PACKS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
