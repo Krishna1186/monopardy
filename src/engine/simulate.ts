@@ -29,7 +29,7 @@ export interface SimResult {
 }
 
 export function simulateGame(
-  players: number, seed: number, bots: BotProfile[] = [], maxRounds = 200, onState?: (s: GameState) => void,
+  players: number, seed: number, bots: BotProfile[] = [], maxRounds = 400, onState?: (s: GameState) => void,
 ): SimResult {
   const rng = new Rng(seed ^ 0x9e3779b9);
   let now = 1_000_000;

@@ -38,6 +38,7 @@ export interface Player {
   isHost: boolean;
   connected: boolean;
   joinedAt: number;
+  laps: number; // times this player has crossed Start
 }
 
 export type TileKind = 'start' | 'property' | 'chance';
@@ -217,7 +218,8 @@ export interface GameState {
   players: Player[];
   turnOrder: PlayerId[];
   currentPlayerId: PlayerId | null;
-  round: number;
+  round: number; // table rotations (every live player has had a turn)
+  lap: number; // the lap the leading player is on: 1 + the most laps anyone has completed
   tiles: Tile[];
   groups: Group[];
   dice: number[] | null; // last roll (one die, see ECONOMY.diceCount)

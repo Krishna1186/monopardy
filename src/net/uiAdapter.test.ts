@@ -6,7 +6,7 @@ import { toUiState } from './uiAdapter';
 describe('toUiState', () => {
   it('maps every state of a full game onto UI phases without losing the card', () => {
     const seen = new Set<string>();
-    simulateGame(3, 7, [], 80, (s: GameState) => {
+    simulateGame(3, 7, [], 400, (s: GameState) => {
       const ui = toUiState(s);
       seen.add(ui.phase);
       expect(['lobby', 'rolling', 'moving', 'question', 'buzzer', 'buy', 'rent', 'faceoff', 'chance', 'gameover']).toContain(ui.phase);

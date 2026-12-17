@@ -77,7 +77,8 @@ traded tile's owner-win counter.
 - **question**: gatekeeper (unowned tile) or a chance question. Wrong answer or
   timeout on a gatekeeper opens **buzzer** to the other players with the wrong
   option in `struckOptions`. First buzzer answers; a right answer leads to **buy**.
-- **rent**: `rentQuote` holds base, group bonus, streak bonus, Brain Fever bonus,
+- **rent**: `rentQuote` holds base, group bonus, streak bonus, Brain Fever bonus
+  (from `state.lap`, the leader's lap; each player has `laps` completed),
   the total, and what each face-off difficulty costs if won or lost.
 - **faceoff**: challenger and owner race to `BUZZ`; the first buzzer answers.
   Each difficulty saves part of the rent (`challenge[d].saved`: 25/50/100 %).

@@ -15,7 +15,7 @@ From the brief: 1500 starting brain cells, 200 for crossing Start, out at 0.
 | Face-off: nobody buzzes | plain rent | |
 | Owner wins | every 3rd correct owner answer on a tile's face-offs (not necessarily in a row) adds 10 % to that tile's rent | From the brief. |
 | Chance | 50 / 100 / 150 by difficulty, 30 % ALL PLAY | Scaled down with the smaller purse. |
-| Brain Fever | from round 8, all rents +15 % per round | See below. |
+| Brain Fever | once the leader has finished 8 laps, all rents +15 % for each further lap the leader starts | Chosen by Krishna. See below. |
 
 ## Trading
 
@@ -36,8 +36,10 @@ declines.
 
 With only the rules from the brief, simulated games rarely end: with the new
 rules and no fever, only 7 % of 2-player games and no 4-player games finished
-within 200 rounds. Brain Fever slowly raises every rent from round 8, so the game
-always ends.
+within 200 rounds. Brain Fever raises every rent once the leading player has
+finished 8 laps of the board, so the game always ends. A lap takes about 6
+turns, so this makes for long games; counting rounds of turns instead would cut
+them to about 21 rounds (2 players) and 28 rounds (4 players).
 
 ## Simulation
 
@@ -47,8 +49,10 @@ random difficulty). Bots do not trade. 100 games per table size:
 
 | Players | Rounds (10th / median / 90th pct) | Turns (median) |
 | --- | --- | --- |
-| 2 | 16 / 21 / 26 | 41 |
-| 3 | 21 / 26 / 31 | 72 |
-| 4 | 24 / 28 / 33 | 97 |
+| 2 | 64 / 108 / 164 | 216 |
+| 3 | 104 / 151 / 181 | 395 |
+| 4 | 123 / 156 / 196 | 523 |
+
+A round is every live player taking one turn.
 
 Every game finished. All numbers are in `ECONOMY` in `src/engine/config.ts`.

@@ -302,16 +302,25 @@ describe('elimination and winning', () => {
 });
 
 describe('economy', () => {
-  it('Brain Fever starts at the configured round', () => {
-    expect(inflationMultiplier(ECONOMY.inflationStartRound - 1)).toBe(1);
-    expect(inflationMultiplier(ECONOMY.inflationStartRound)).toBeCloseTo(1 + ECONOMY.inflationPerRound);
+  it('Brain Fever starts once the leader has finished the configured laps', () => {
+    const after = ECONOMY.inflationAfterLap;
+    expect(inflationMultiplier(after)).toBe(1); // leader still on lap 8
+    expect(inflationMultiplier(after + 1)).toBeCloseTo(1 + ECONOMY.inflationPerLap);
+    expect(inflationMultiplier(after + 2)).toBeCloseTo((1 + ECONOMY.inflationPerLap) ** 2);
+  });
+  it('crossing Start counts laps and moves the leader lap', () => {
+    let s = game(2);
+    s.players[0].position = 19;
+    s = run(s, { type: 'ROLL' }, 'p0');
+    expect(s.players[0].laps).toBe(1);
+    expect(s.lap).toBe(2);
   });
   it('bot games always finish in a reasonable number of rounds', () => {
     for (const n of [2, 4]) {
       for (let seed = 1; seed <= 8; seed++) {
-        const r = simulateGame(n, seed, [], 80);
+        const r = simulateGame(n, seed, [], 400);
         expect(r.finished).toBe(true);
-        expect(r.rounds).toBeLessThan(60);
+        expect(r.rounds).toBeLessThan(300);
       }
     }
   });

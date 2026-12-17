@@ -22,12 +22,13 @@ export const ECONOMY = {
   streakLength: 3,
   streakIncrease: 0.1,
   /**
-   * Rent inflation ("Brain Fever"): from this round on, every rent rises by
-   * this share each round (compounding). Without it the 500 Start bonus keeps
-   * everyone afloat forever; see docs/ECONOMY.md.
+   * Rent inflation ("Brain Fever"): once the leading player has finished
+   * inflationAfterLap laps, every rent rises by inflationPerLap for each
+   * further lap the leader starts (compounding). Without it the Start bonus
+   * keeps everyone afloat forever; see docs/ECONOMY.md.
    */
-  inflationStartRound: 8,
-  inflationPerRound: 0.15,
+  inflationAfterLap: 8,
+  inflationPerLap: 0.15,
   /**
    * Face-off stakes: the share of rent at stake at each difficulty ("saved").
    * Challenger right, or owner buzzes and is wrong: challenger pays rent - saved.

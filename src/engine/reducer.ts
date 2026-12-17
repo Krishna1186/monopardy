@@ -24,6 +24,7 @@ export function createGame(roomId: string, seed: number): GameState {
     turnOrder: [],
     currentPlayerId: null,
     round: 0,
+    lap: 0,
     tiles,
     groups,
     dice: null,
@@ -75,10 +76,10 @@ export function ownsFullGroup(state: GameState, ownerId: PlayerId, groupId: stri
 
 const round5 = (n: number) => Math.round(n / 5) * 5;
 
-/** Rent multiplier from Brain Fever for a given round (1 before it starts). */
-export function inflationMultiplier(round: number): number {
-  const rounds = round - ECONOMY.inflationStartRound + 1;
-  return rounds > 0 ? Math.pow(1 + ECONOMY.inflationPerRound, rounds) : 1;
+/** Rent multiplier from Brain Fever for the leader's lap (1 until the leader has finished inflationAfterLap laps). */
+export function inflationMultiplier(lap: number): number {
+  const laps = lap - ECONOMY.inflationAfterLap;
+  return laps > 0 ? Math.pow(1 + ECONOMY.inflationPerLap, laps) : 1;
 }
 
 export function getRentQuote(state: GameState, tileIndex: number): RentQuote | null {
@@ -88,7 +89,7 @@ export function getRentQuote(state: GameState, tileIndex: number): RentQuote | n
   const groupBonus = ownsFullGroup(state, tile.ownerId, tile.groupId) ? base * (ECONOMY.groupRentMultiplier - 1) : 0;
   const withStreak = round5((base + groupBonus) * tile.rentMultiplier);
   const streakBonus = withStreak - base - groupBonus;
-  const inflation = inflationMultiplier(state.round);
+  const inflation = inflationMultiplier(state.lap || 1);
   const total = round5(withStreak * inflation);
   const inflationBonus = total - withStreak;
   const challenge = {} as RentQuote['challenge'];
@@ -288,7 +289,7 @@ function join(ctx: Ctx, senderId: PlayerId | null, rawName: string): boolean {
   const color = PLAYER_COLORS.find((c) => !used.has(c))!;
   s.players.push({
     id: senderId, name, color, look: {}, position: 0, brainCells: ECONOMY.startingBrainCells,
-    eliminated: false, isHost: false, connected: true, joinedAt: ctx.now,
+    eliminated: false, isHost: false, connected: true, joinedAt: ctx.now, laps: 0,
   });
   if (!s.hostId) setHost(s, senderId);
   return true;
@@ -357,6 +358,8 @@ function start(ctx: Ctx, senderId: PlayerId | null): boolean {
   }
   s.turnOrder = s.players.map((p) => p.id);
   s.round = 1;
+  s.lap = 1;
+  for (const p of s.players) p.laps = 0;
   s.winnerId = null;
   startTurn(ctx, s.turnOrder[0]);
   log(ctx, { type: 'info', text: 'The game has begun' });
@@ -369,7 +372,7 @@ function restart(ctx: Ctx, senderId: PlayerId | null): boolean {
   if (senderId !== s.hostId) reject('Only the host can restart');
   const fresh = createGame(s.id, ctx.rng.int(4294967296));
   fresh.players = s.players.filter((p) => p.connected).map((p) => ({
-    ...p, position: 0, brainCells: ECONOMY.startingBrainCells, eliminated: false,
+    ...p, position: 0, brainCells: ECONOMY.startingBrainCells, eliminated: false, laps: 0,
   }));
   fresh.hostId = s.hostId;
   fresh.internal.logSeq = s.internal.logSeq;
@@ -453,6 +456,8 @@ function roll(ctx: Ctx) {
   p.position = path[path.length - 1];
   log(ctx, { type: 'roll', playerId: p.id, roll: total });
   if (passedStart) {
+    p.laps = (p.laps ?? 0) + 1;
+    s.lap = Math.max(s.lap || 1, p.laps + 1);
     p.brainCells += ECONOMY.passStartBonus;
     log(ctx, { type: 'passStart', playerId: p.id, amount: ECONOMY.passStartBonus });
   }
