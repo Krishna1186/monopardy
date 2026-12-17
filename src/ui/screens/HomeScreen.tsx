@@ -1,3 +1,4 @@
+import { roomCodeFromUrl } from '../../net/useGame';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import type { GameApi, PlayerColor } from '../contract';
@@ -7,9 +8,11 @@ import './screens.css';
 const COLORS: PlayerColor[] = ['coral', 'sky', 'sun', 'lilac'];
 
 export function HomeScreen({ api }: { api: GameApi }) {
-  const [mode, setMode] = useState<'create' | 'join'>('create');
+  // A shared link (?room=CODE) opens straight into the join tab with the code filled in.
+  const [linkCode] = useState(roomCodeFromUrl);
+  const [mode, setMode] = useState<'create' | 'join'>(linkCode ? 'join' : 'create');
   const [name, setName] = useState(() => localStorage.getItem('mp-name') ?? '');
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(linkCode);
   const canGo = name.trim().length > 0 && (mode === 'create' || code.trim().length >= 4);
 
   const go = (e: React.FormEvent) => {

@@ -20,12 +20,17 @@ export type Phase =
   | 'reveal' // answer is shown for a beat, then the game moves on
   | 'gameover';
 
-export type PlayerColor = 'coral' | 'sky' | 'sun' | 'lilac';
+/** Colour id from the UI palette. New players get coral, sky, sun or lilac; CUSTOMIZE can pick any unique id. */
+export type PlayerColor = string;
+
+/** Free-form cosmetics, e.g. { pattern: 'stripes', hat: 'crown' }. Max 8 keys, values up to 24 chars. */
+export type PlayerLook = Record<string, string>;
 
 export interface Player {
   id: PlayerId;
   name: string;
   color: PlayerColor;
+  look: PlayerLook;
   position: number; // tile index 0..19
   brainCells: number;
   eliminated: boolean; // "braindead"
@@ -222,6 +227,7 @@ export type Action =
   | { type: 'PASS' }
   | { type: 'PAY_RENT' }
   | { type: 'CHALLENGE'; difficulty: Difficulty }
+  | { type: 'CUSTOMIZE'; color?: string; look?: PlayerLook } // lobby only
   | { type: 'CONTINUE' } // current player skips the chance-card intro
   | { type: 'RESTART' };
 

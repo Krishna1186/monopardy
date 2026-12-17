@@ -24,7 +24,7 @@ export function LobbyScreen({ api }: { api: GameApi }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(room.code);
+      await navigator.clipboard.writeText(room.inviteLink || room.code);
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     } catch {
@@ -44,7 +44,7 @@ export function LobbyScreen({ api }: { api: GameApi }) {
                 <span>{room.code}</span>
               </div>
               <button className="btn btn-sm btn-cream" onClick={copy} type="button">
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? 'Link copied' : 'Copy invite link'}
               </button>
             </div>
           </div>

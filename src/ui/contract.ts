@@ -26,6 +26,8 @@ export interface Player {
   id: string;
   name: string;
   color: PlayerColor;
+  /** cosmetics chosen in the lobby, synced to everyone (see CUSTOMIZE) */
+  look?: Record<string, string>;
   position: number;
   brainCells: number;
   eliminated: boolean;
@@ -134,12 +136,15 @@ export type Action =
   | { type: 'PASS' }
   | { type: 'PAY_RENT' }
   | { type: 'CHALLENGE'; difficulty: Difficulty }
-  | { type: 'CONTINUE' };
+  | { type: 'CONTINUE' }
+  | { type: 'CUSTOMIZE'; color?: string; look?: Record<string, string> };
 
 export interface Room {
   code: string;
   status: 'idle' | 'connecting' | 'open' | 'playing' | 'error';
   error?: string;
+  /** full link that opens the join screen with this code, e.g. https://site/?room=ABCDE */
+  inviteLink?: string;
 }
 
 export interface GameApi {

@@ -12,6 +12,8 @@ export interface Room {
   error?: string;
   /** 'supabase' when online play is configured, 'local' = same-browser tabs only */
   mode: 'supabase' | 'local';
+  /** shareable link that opens the join screen with this code ('' when not in a room) */
+  inviteLink: string;
 }
 
 /** Actions from the UI may name which local seat they act for (hot-seat). */
@@ -34,6 +36,36 @@ export interface GameApi {
   addLocalPlayer: (name: string) => void;
   /** ms left until a deadline in state (uses the host clock) */
   msUntil: (deadline: number | null) => number;
+}
+
+/** Room code from a shared link (?room=CODE), or '' if none. */
+export function roomCodeFromUrl(): string {
+  try {
+    return normaliseRoomCode(new URLSearchParams(window.location.search).get('room') ?? '');
+  } catch {
+    return '';
+  }
+}
+
+export function inviteLinkFor(code: string): string {
+  if (!code || typeof window === 'undefined') return '';
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('room', code);
+  return url.toString();
+}
+
+/** Keeps ?room=CODE in the address bar while in a room, so a refresh or a copied URL lands back here. */
+function setUrlRoom(code: string) {
+  try {
+    const url = new URL(window.location.href);
+    if (code) url.searchParams.set('room', code);
+    else url.searchParams.delete('room');
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    /* ignore */
+  }
 }
 
 const ID_KEY = (code: string) => `monopardy:id:${code}`;
@@ -93,6 +125,7 @@ export function useGame(): GameApi {
     const client = new GameClient(makeTransport(roomCode, id), roomCode, id, name, creating);
     clientRef.current = client;
     setCode(roomCode);
+    setUrlRoom(roomCode);
     setLocalIds([...client.localIds]);
     client.subscribe(setSnap);
     void client.start();
@@ -116,6 +149,7 @@ export function useGame(): GameApi {
     clientRef.current = null;
     setSnap(IDLE);
     setCode('');
+    setUrlRoom('');
     setLocalIds([]);
   }, []);
 
@@ -143,7 +177,7 @@ export function useGame(): GameApi {
     state: snap.state,
     myId: snap.myId || null,
     isHost: snap.isHost,
-    room: { code, status: snap.status, error: snap.error ?? undefined, mode: realtimeMode },
+    room: { code, status: snap.status, error: snap.error ?? undefined, mode: realtimeMode, inviteLink: inviteLinkFor(code) },
     localIds,
     notice: snap.notice,
     dispatch,
