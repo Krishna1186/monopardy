@@ -5,6 +5,33 @@ import type { NetMessage, Transport } from './transport';
 let client: SupabaseClient | null = null;
 
 /**
+ * Reduces whatever was pasted as VITE_SUPABASE_URL to the project origin, so
+ * "https://ref.supabase.co/rest/v1/" or a trailing slash still works.
+ */
+export function projectOrigin(url: string): string {
+  try {
+    return new URL(url.trim()).origin;
+  } catch {
+    return url.trim();
+  }
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return `invalid URL "${url.slice(0, 40)}"`;
+  }
+}
+
+/** Describes the key without revealing it. */
+function keyKind(key: string): string {
+  if (key.startsWith('sb_publishable_')) return `publishable (${key.length} chars)`;
+  if (key.startsWith('eyJ')) return `legacy JWT (${key.length} chars)`;
+  return `unrecognised format (${key.length} chars)`;
+}
+
+/**
  * After a realtime failure, asks the project's REST endpoint what is wrong.
  * A bad key gets 401, a wrong URL fails to connect, a paused project 5xx.
  * Returns a human message, or null when the project looks fine.
@@ -46,11 +73,15 @@ export class SupabaseTransport implements Transport {
   private messageCbs: ((m: NetMessage) => void)[] = [];
   private peerCbs: ((ids: PlayerId[]) => void)[] = [];
 
+  private readonly config: { url: string; anonKey: string };
+
   constructor(
-    private readonly config: { url: string; anonKey: string },
+    config: { url: string; anonKey: string },
     private readonly roomCode: string,
     private readonly myId: PlayerId,
-  ) {}
+  ) {
+    this.config = { url: projectOrigin(config.url), anonKey: config.anonKey.trim() };
+  }
 
   async connect(): Promise<void> {
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/i.test(this.config.url)) {
@@ -92,6 +123,7 @@ export class SupabaseTransport implements Transport {
           }
           void diagnose(this.config).then((why) => reject(new Error(
             why ?? `Online play is not available: the realtime server refused the connection${detail}. ` +
+              `Server: ${hostOf(this.config.url)}, key: ${keyKind(this.config.anonKey)}. ` +
               'The site owner should check the Supabase keys and Realtime settings (see docs/DEPLOY.md).',
           )));
         }
