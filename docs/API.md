@@ -78,3 +78,10 @@ The UI imports `useGame` from `src/ui/game.ts`, which re-exports
 - **gameover**: `winnerId` is the last player with brain cells.
 
 All deadlines in state are epoch ms on the host's clock; use `msUntil()`.
+
+## Question history
+
+Besides `action`, `state`, `hello` and `error`, clients exchange
+`{ t: 'history', from, seen: [questionId, hoursSinceEpoch][] }` once per peer
+so the host can prefer questions nobody in the room has seen. See
+docs/QUESTIONS.md.

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { AnyAction, GameState } from '../shared/types';
-import { ALL_QUESTIONS, TILE_TOPIC_NAMES } from '../data/questions';
 import { ECONOMY, TIMING } from './config';
 import { correctIndexOf } from './questions';
 import { createGame, getRentQuote, inflationMultiplier, reduce } from './reducer';
@@ -40,19 +39,7 @@ const right = (s: GameState) => correctIndexOf(s.activeQuestion!.question);
 const wrong = (s: GameState) => (right(s) + 1) % 4;
 const cash = (s: GameState, id: string) => s.players.find((p) => p.id === id)!.brainCells;
 
-describe('question bank', () => {
-  it('has 6 questions per difficulty for every tile topic', () => {
-    for (const topic of TILE_TOPIC_NAMES) {
-      for (const d of ['easy', 'medium', 'hard'] as const) {
-        expect(ALL_QUESTIONS.filter((q) => q.topic === topic && q.difficulty === d).length, `${topic} ${d}`).toBe(6);
-      }
-    }
-  });
-  it('has unique ids and four distinct options per question', () => {
-    expect(new Set(ALL_QUESTIONS.map((q) => q.id)).size).toBe(ALL_QUESTIONS.length);
-    for (const q of ALL_QUESTIONS) expect(new Set([q.answer, ...q.wrong]).size, q.id).toBe(4);
-  });
-});
+// Bank-wide checks (counts, duplicates, packs) live in src/data/questions.test.ts.
 
 describe('lobby', () => {
   it('assigns colours, makes the first player host and caps at four', () => {

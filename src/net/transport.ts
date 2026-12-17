@@ -5,7 +5,9 @@ export type NetMessage =
   | { t: 'action'; from: PlayerId; action: Action }
   | { t: 'state'; from: PlayerId; state: GameState; sentAt: number }
   | { t: 'hello'; from: PlayerId } // "please send me the current state"
-  | { t: 'error'; from: PlayerId; to: PlayerId; message: string };
+  | { t: 'error'; from: PlayerId; to: PlayerId; message: string }
+  /** Recently seen question ids as [id, hours since epoch], so the host can avoid repeats. */
+  | { t: 'history'; from: PlayerId; seen: [string, number][] };
 
 /**
  * A room channel: broadcast messages to everyone else in the room and see

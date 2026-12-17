@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerId } from '../shared/types';
 import { GameClient } from './client';
+import { SeenHistory } from './seenHistory';
 import type { NetMessage, Transport } from './transport';
 
 /** In-memory room shared by several clients. */
@@ -101,6 +102,55 @@ describe('GameClient', () => {
     expect(b.isHost).toBe(true);
     expect(b.getSnapshot().state!.players.find((p) => p.id === 'a')!.connected).toBe(false);
     b.leave();
+  });
+
+  it('shares question history so the host avoids what any player has seen', async () => {
+    const hub = new Hub();
+    const hostHistory = new SeenHistory(null);
+    const guestHistory = new SeenHistory(null);
+    guestHistory.record('guest-saw-this', Date.now());
+    const host = new GameClient(new MemoryTransport(hub, 'a'), 'ROOM2', 'a', 'Asha', true, hostHistory);
+    await host.start();
+    const guest = new GameClient(new MemoryTransport(hub, 'b'), 'ROOM2', 'b', 'Bilal', false, guestHistory);
+    await guest.start();
+    hostHistory.record('host-saw-this', Date.now());
+    await flush();
+    expect(hostHistory.lookup('guest-saw-this')).toBeDefined();
+    expect(guestHistory.lookup('host-saw-this')).toBeUndefined(); // host shared before recording it
+    host.leave();
+    guest.leave();
+  });
+
+  it('records every question shown on each device', async () => {
+    const hub = new Hub();
+    const hostHistory = new SeenHistory(null);
+    const guestHistory = new SeenHistory(null);
+    const host = new GameClient(new MemoryTransport(hub, 'a'), 'ROOM3', 'a', 'Asha', true, hostHistory);
+    await host.start();
+    const guest = new GameClient(new MemoryTransport(hub, 'b'), 'ROOM3', 'b', 'Bilal', false, guestHistory);
+    await guest.start();
+    await flush();
+    host.dispatch({ type: 'START' });
+    await flush();
+    // Play turns (fast-forwarding host timers) until a question is on screen.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let qid: string | undefined;
+    for (let i = 0; i < 200 && !qid; i++) {
+      const s = host.getSnapshot().state!;
+      if (s.phase === 'rolling') (s.currentPlayerId === 'a' ? host : guest).dispatch({ type: 'ROLL' });
+      else {
+        vi.setSystemTime(Date.now() + 30_000);
+        host['applyAsHost']({ type: 'TICK' }, null);
+      }
+      await flush();
+      qid = host.getSnapshot().state!.activeQuestion?.question.id;
+    }
+    expect(qid).toBeDefined();
+    await flush();
+    expect(hostHistory.lookup(qid!)).toBeDefined();
+    expect(guestHistory.lookup(qid!)).toBeDefined();
+    host.leave();
+    guest.leave();
   });
 });
 
