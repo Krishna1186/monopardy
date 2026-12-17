@@ -63,6 +63,29 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   );
   const hotseat = api.localIds.length > 1;
   const [picked, setPicked] = useState<number | null>(null);
+  const struck = q.struck ?? [];
+
+  // Stamp feedback. The engine passes a miss straight on to the buzzers with no
+  // reveal beat, so a miss is detected here: the answerer cleared and a new option
+  // struck out (or none struck: time ran out).
+  const [stamp, setStamp] = useState<Stamp | null>(null);
+  const prev = useRef({ answerer: q.answeringPlayerId, struck: struck.length, qid: q.id });
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = { answerer: q.answeringPlayerId, struck: struck.length, qid: q.id };
+    if (was.qid !== q.id || !was.answerer || q.answeringPlayerId || q.revealed) return;
+    const who = byId(was.answerer)?.name ?? 'They';
+    show(struck.length > was.struck ? { kind: 'wrong', text: 'Wrong', sub: `${who} missed it` } : { kind: 'timeout', text: "Time's up", sub: `${who} ran out of time` });
+    sfx.wrong();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q.answeringPlayerId, struck.length, q.id, q.revealed]);
+  const stampTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = (st: Omit<Stamp, 'key'>) => {
+    if (stampTimer.current) clearTimeout(stampTimer.current);
+    setStamp({ ...st, key: Date.now() });
+    stampTimer.current = setTimeout(() => setStamp(null), 1700);
+  };
+  useEffect(() => () => void (stampTimer.current && clearTimeout(stampTimer.current)), []);
 
   useEffect(() => setPicked(null), [q.id, q.answeringPlayerId]);
 
@@ -70,12 +93,25 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   const rev = q.revealed;
   useEffect(() => {
     if (!rev) return;
-    if (rev.correct) sfx.correct();
-    else sfx.wrong();
+    const who = byId(rev.byPlayerId)?.name;
+    if (rev.correct) {
+      sfx.correct();
+      show({ kind: 'right', text: 'Correct', sub: who ? `${who} got it` : '' });
+    } else {
+      sfx.wrong();
+      show(
+        rev.byPlayerId
+          ? rev.chosenIndex == null
+            ? { kind: 'timeout', text: "Time's up", sub: `${who} ran out of time` }
+            : { kind: 'wrong', text: 'Wrong', sub: `${who} missed it` }
+          : { kind: 'timeout', text: "Time's up", sub: 'Nobody got it' },
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev]);
 
   const answer = (i: number) => {
-    if (!canAnswer || picked !== null) return;
+    if (!canAnswer || picked !== null || struck.includes(i)) return;
     setPicked(i);
     api.dispatch({ type: 'ANSWER', choice: i, playerId: answering!.id });
   };
@@ -114,6 +150,7 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
       if (rev.chosenIndex === i) return 'wrong';
       return 'dim';
     }
+    if (struck.includes(i)) return 'struck';
     if (picked === i) return 'picked';
     return '';
   };
@@ -140,13 +177,22 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
         </div>
       </div>
       {subtitle && <div className="qcard-sub">{subtitle}</div>}
+      <TurnStrip
+        state={state}
+        answering={answering}
+        canAnswer={canAnswer}
+        buzzOpen={buzzOpen}
+        myBuzzers={myBuzzers}
+        localIds={api.localIds}
+        revealed={!!rev}
+      />
       <p className="qcard-prompt">{q.prompt}</p>
       <div className="options">
         {q.options.map((o, i) => (
           <motion.button
             key={i}
             className={`option ${optionState(i)}`}
-            disabled={!canAnswer || picked !== null}
+            disabled={!canAnswer || picked !== null || struck.includes(i)}
             onClick={() => answer(i)}
             initial={{ opacity: 0, y: 14 }}
             animate={
@@ -212,6 +258,85 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
           ) : null}
         </AnimatePresence>
       </div>
+      <AnimatePresence>
+        {stamp && (
+          <motion.div key={stamp.key} className={`stamp stamp-${stamp.kind}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }}>
+            <motion.div
+              className="stamp-mark"
+              initial={{ scale: 2.4, rotate: -18, opacity: 0 }}
+              animate={{ scale: 1, rotate: -8, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 17 }}
+            >
+              {stamp.kind === 'right' ? <TickGlyph /> : <CrossGlyph />}
+              <span>{stamp.text}</span>
+            </motion.div>
+            {stamp.sub && (
+              <motion.div className="stamp-sub" initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.15 }}>
+                {stamp.sub}
+              </motion.div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
+
+interface Stamp { kind: 'right' | 'wrong' | 'timeout'; text: string; sub: string; key: number }
+
+/** One line that tells this player exactly what they can do right now. */
+function TurnStrip({ state, answering, canAnswer, buzzOpen, myBuzzers, localIds, revealed }: {
+  state: GameState;
+  answering?: Player;
+  canAnswer: boolean;
+  buzzOpen: boolean;
+  myBuzzers: Player[];
+  localIds: string[];
+  revealed: boolean;
+}) {
+  if (revealed) return null;
+  const hotseat = localIds.length > 1;
+  let tone = 'wait';
+  let text = '';
+  if (answering) {
+    if (canAnswer) {
+      tone = 'go';
+      text = hotseat ? `${answering.name}, pick your answer` : 'Your turn. Pick an answer';
+    } else {
+      tone = 'lock';
+      text = `${answering.name} is answering. Hang tight`;
+    }
+  } else if (buzzOpen) {
+    if (myBuzzers.length) {
+      tone = 'buzz';
+      text = hotseat ? `Buzzers open: ${myBuzzers.map((p) => p.name).join(', ')}` : 'Buzzers open. Buzz in to steal it!';
+    } else {
+      tone = 'lock';
+      const names = state.players.filter((p) => state.buzzerEligible.includes(p.id)).map((p) => p.name);
+      text = `You can't buzz on this one. ${names.join(', ')} can`;
+    }
+  } else return null;
+  return (
+    <motion.div key={tone + text} className={`strip strip-${tone}`} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
+      {tone === 'lock' ? <LockGlyph /> : <span className="strip-dot" />}
+      <span>{text}</span>
+    </motion.div>
+  );
+}
+
+const TickGlyph = () => (
+  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M4 12.5l5 5L20 6" />
+  </svg>
+);
+const CrossGlyph = () => (
+  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" aria-hidden>
+    <path d="M5 5l14 14M19 5L5 19" />
+  </svg>
+);
+const LockGlyph = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" aria-hidden>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M8 11V8a4 4 0 018 0v3" />
+  </svg>
+);

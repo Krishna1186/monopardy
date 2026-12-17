@@ -142,7 +142,7 @@ export function GameScreen({ api }: { api: GameApi }) {
   }
 
   return (
-    <div className="game">
+    <div className={`game${ready && overlay ? ' has-card' : ''}`}>
       <Board
         ref={board}
         tiles={state.tiles}

@@ -1,6 +1,7 @@
 .screen {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   display: grid;
   place-items: center;
   overflow-x: clip;
