@@ -6,8 +6,8 @@ import { GROUP_DEFS } from '../engine/config';
 
 const TIERS = ['easy', 'medium', 'hard'] as const;
 /** Floors that keep repeats rare. Raise them as packs grow; never lower them. */
-const MIN_PER_TILE_TIER = 15;
-const MIN_PER_CHANCE_TIER = 5;
+const MIN_PER_TILE_TIER = 25;
+const MIN_PER_CHANCE_TIER = 13;
 
 describe('question bank', () => {
   it('covers every board tile, and only board tiles', () => {

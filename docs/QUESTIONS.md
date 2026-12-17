@@ -1,7 +1,8 @@
 # Question bank
 
-Monopardy has 933 questions: 17 board topics with 15 per difficulty
-(765 tile questions), plus 7 chance categories (168 questions). All are
+Monopardy has 1,548 questions: 17 board topics with 25 per difficulty
+(1,275 tile questions), plus 7 chance categories with 13 per difficulty
+(273 questions). All are
 India-first, with some well-known Hollywood and world trivia.
 
 ## How repeats are avoided
@@ -28,15 +29,16 @@ a new id, which just means it counts as unseen again.
 
 1. Create `src/data/packs/YYYY-MM-<name>.ts` exporting a `QuestionPack`
    (copy an existing pack for the shape). Rows are
-   `[prompt, correct answer, wrong, wrong, wrong]`; the correct answer is
-   always written first and the engine shuffles options.
+   `[prompt, correct answer, wrong, wrong, wrong, fun fact]`; the correct
+   answer is always written first and the engine shuffles options.
 2. Use the exact tile names from `src/engine/config.ts` under `topics`. Under
    `chance`, an existing category name adds to it and a new name creates a new
    chance category.
 3. Append the pack to `PACKS` in `src/data/packs/index.ts`.
 4. Run `npm test`. `src/data/questions.test.ts` rejects duplicate prompts
    (across the whole bank), repeated or empty options, prompts that contain
-   their own answer, over-long text, unknown topics, and lopsided tiers.
+   their own answer, over-long text, unknown topics, lopsided tiers, and
+   missing or badly formatted fun facts.
 
 Aim to add questions evenly across tiers (the test allows at most 3 apart per
 topic) and keep difficulty uniform:
@@ -44,6 +46,22 @@ topic) and keep difficulty uniform:
 - **easy**: most Indian adults would know it from school, news or everyday life
 - **medium**: someone who follows the topic casually would know it
 - **hard**: needs real interest or specialist knowledge
+
+## Fun facts
+
+Every question carries a short fun fact that the card shows after it flips,
+whether the player got it right or not. `funFactOf(questionId)` in
+`src/engine/questions.ts` returns it. Write facts like this:
+
+- One to three plain sentences, at most 320 characters (aim for about 200).
+- Teach something new beyond the answer: a story, origin, record or surprise.
+- Plain prose: no dashes of any kind (no em or en dashes, no " - ", no "--"),
+  no hype words, no "Did you know", no exclamation marks piling up. Hyphens
+  are fine only inside proper names such as Chandrayaan-3.
+- Only facts you are sure of. When in doubt, soften with "is said to" or
+  leave the detail out.
+
+## Writing questions
 
 Avoid facts that go stale (current CEOs, "latest" records, office holders) and
 anything contested. When a fact has a well-known nuance, rephrase so only one
