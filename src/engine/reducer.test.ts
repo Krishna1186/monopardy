@@ -390,14 +390,27 @@ describe('trading', () => {
     expect(bad(T([], 0, [], 0))).toMatch(/at least one tile/);
     expect(bad(T([1], 0, [], 100), 'p0', null, 'swap')).toMatch(/Pick who/);
   });
-  it('opening the composer gives the roller more time, once per offer', () => {
-    let s = own(game(), 'p0', 1);
+  it('nobody is auto-rolled while connected; a dropped player is rolled for after a minute', () => {
+    let s = game(2);
+    expect(s.phase).toBe('rolling');
+    expect(s.phaseDeadline).toBeNull();
+    now += 10 * 60000;
+    s = run(s, { type: 'TICK' }, null);
+    expect(s.phase).toBe('rolling'); // still waiting for p0
+    s = run(s, { type: 'PRESENCE', connected: ['p1'] }, null);
+    expect(s.phaseDeadline).toBe(now + 60000);
+    s = run(s, { type: 'PRESENCE', connected: ['p0', 'p1'] }, null); // back before the minute is up
+    expect(s.phaseDeadline).toBeNull();
+    s = run(s, { type: 'PRESENCE', connected: ['p1'] }, null);
+    s = tick(s);
+    expect(s.phase).toBe('moving');
+  });
+  it('a host hand-over bumps the term and gives running timers a grace period', () => {
+    let s = landOn(game(2), 1); // gatekeeper question with a deadline
     const before = s.phaseDeadline!;
-    s = run(s, { type: 'PLAN_TRADE' }, 'p0');
-    expect(s.phaseDeadline!).toBeGreaterThanOrEqual(now + TIMING.tradeComposeMs);
-    expect(s.phaseDeadline!).toBeGreaterThan(before);
-    const again = reduce(s, { type: 'PLAN_TRADE' }, 'p0', now + 1000);
-    expect(again.state.phaseDeadline).toBe(s.phaseDeadline); // no second extension
-    expect(reduce(s, { type: 'PLAN_TRADE' }, 'p1', now).error).toBeTruthy();
+    now = before + 5000; // deadline already passed when the new host takes over
+    s = run(s, { type: 'SET_HOST', playerId: 'p1' }, null);
+    expect(s.hostTerm).toBe(1);
+    expect(s.phaseDeadline).toBeGreaterThanOrEqual(now + 8000);
   });
 });

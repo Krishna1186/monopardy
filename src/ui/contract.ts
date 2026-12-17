@@ -152,7 +152,7 @@ export interface GameState {
   faceoff: Faceoff | null;
   chance: ChanceCard | null;
   trade?: Trade | null;
-  /** epoch ms when the current player will be auto-rolled (phase 'rolling' only) */
+  /** epoch ms when a disconnected current player will be rolled for; null while they are connected */
   rollDeadline?: number | null;
   /** offers the current player can still make this turn */
   tradesLeft?: number;

@@ -6,8 +6,12 @@ import { correctIndexOf, drawChanceQuestion, drawTileQuestion } from './question
 import { Rng } from './rng';
 
 const LOG_LIMIT = 40;
-const ROLL_TIMEOUT_MS = 30000;
-const DISCONNECTED_ROLL_MS = 2500;
+/** Nobody is ever auto-rolled while connected. A player who has dropped out
+ * (no presence) is rolled for after this long so the game is not stuck forever. */
+const DISCONNECTED_ROLL_MS = 60000;
+/** After a host hand-over, every running timer gets at least this long so the
+ * new host does not fire deadlines that passed while the room was catching up. */
+const HANDOVER_GRACE_MS = 8000;
 
 /* ------------------------------------------------------------------ */
 /* Creation                                                            */
@@ -18,6 +22,7 @@ export function createGame(roomId: string, seed: number): GameState {
   return {
     id: roomId,
     version: 0,
+    hostTerm: 0,
     phase: 'lobby',
     hostId: null,
     players: [],
@@ -157,12 +162,15 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
         const c = action.connected.includes(p.id);
         if (p.connected !== c) { p.connected = c; changed = true; }
       }
+      if (changed && s.phase === 'rolling') setRollDeadline(ctx);
       return changed;
     }
     case 'SET_HOST': {
       if (!getPlayer(s, action.playerId)) reject('Unknown player');
       if (s.hostId === action.playerId) return false;
       setHost(s, action.playerId);
+      s.hostTerm = (s.hostTerm ?? 0) + 1;
+      if (s.phaseDeadline !== null) s.phaseDeadline = Math.max(s.phaseDeadline, ctx.now + HANDOVER_GRACE_MS);
       return true;
     }
     case 'START': return start(ctx, senderId);
@@ -177,7 +185,7 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
       if (s.internal.tradesThisTurn >= ECONOMY.maxTradesPerTurn) reject('No more offers this turn');
       if (s.internal.tradePlans > s.internal.tradesThisTurn) return false;
       s.internal.tradePlans += 1;
-      s.phaseDeadline = Math.max(s.phaseDeadline ?? 0, ctx.now + TIMING.tradeComposeMs);
+      if (s.phaseDeadline !== null) s.phaseDeadline = Math.max(s.phaseDeadline, ctx.now + TIMING.tradeComposeMs);
       return true;
     }
     case 'CANCEL_TRADE': {
@@ -339,7 +347,10 @@ function leave(ctx: Ctx, senderId: PlayerId | null): boolean {
   if (!p) return false;
   if (s.phase === 'lobby') {
     s.players = s.players.filter((x) => x.id !== p.id);
-    if (s.hostId === p.id) setHost(s, s.players[0]?.id ?? null);
+    if (s.hostId === p.id) {
+      setHost(s, s.players[0]?.id ?? null);
+      s.hostTerm = (s.hostTerm ?? 0) + 1;
+    }
     return true;
   }
   p.connected = false;
@@ -375,6 +386,7 @@ function restart(ctx: Ctx, senderId: PlayerId | null): boolean {
     ...p, position: 0, brainCells: ECONOMY.startingBrainCells, eliminated: false, laps: 0,
   }));
   fresh.hostId = s.hostId;
+  fresh.hostTerm = s.hostTerm;
   fresh.internal.logSeq = s.internal.logSeq;
   fresh.internal.moveSeq = s.internal.moveSeq;
   Object.assign(s, fresh);
@@ -404,9 +416,15 @@ function startTurn(ctx: Ctx, playerId: PlayerId) {
   s.lastTradeResult = null;
   s.internal.tradesThisTurn = 0;
   s.internal.tradePlans = 0;
-  // A disconnected player's turn auto-rolls quickly so the game keeps moving.
-  const connected = getPlayer(s, playerId)?.connected ?? true;
-  setPhase(ctx, 'rolling', ctx.now + (connected ? ROLL_TIMEOUT_MS : DISCONNECTED_ROLL_MS));
+  setPhase(ctx, 'rolling', null);
+  setRollDeadline(ctx);
+}
+
+/** Only a player who has dropped out of the room is ever rolled for. */
+function setRollDeadline(ctx: Ctx) {
+  const { s } = ctx;
+  const connected = getPlayer(s, s.currentPlayerId)?.connected ?? true;
+  s.phaseDeadline = connected ? null : ctx.now + DISCONNECTED_ROLL_MS;
 }
 
 function endTurn(ctx: Ctx) {
@@ -910,7 +928,8 @@ function endTrade(ctx: Ctx, accepted: boolean, message: string) {
   s.lastTradeResult = { id: t.id, accepted, message };
   if (!accepted) log(ctx, { type: 'tradeEnded', fromId: t.fromId, reason: message });
   s.trade = null;
-  setPhase(ctx, 'rolling', ctx.now + ROLL_TIMEOUT_MS);
+  setPhase(ctx, 'rolling', null);
+  setRollDeadline(ctx);
 }
 
 /* ---------------------------- timers ---------------------------- */

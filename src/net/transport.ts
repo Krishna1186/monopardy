@@ -2,7 +2,11 @@ import type { Action, GameState, PlayerId } from '../shared/types';
 
 /** Everything that travels over the room channel. */
 export type NetMessage =
-  | { t: 'action'; from: PlayerId; action: Action }
+  /** seq is per sending browser; the host acks it and ignores repeats, so lost actions can be resent */
+  | { t: 'action'; from: PlayerId; action: Action; seq?: number; cid?: string }
+  | { t: 'ack'; from: PlayerId; cid: string; seq: number }
+  /** host heartbeat: lets everyone spot a missed state and request it, and proves the host is alive */
+  | { t: 'beat'; from: PlayerId; term: number; version: number; sentAt: number }
   | { t: 'state'; from: PlayerId; state: GameState; sentAt: number }
   | { t: 'hello'; from: PlayerId } // "please send me the current state"
   | { t: 'error'; from: PlayerId; to: PlayerId; message: string }
