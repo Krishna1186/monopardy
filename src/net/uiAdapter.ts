@@ -49,7 +49,7 @@ export function toUiState(s: GameState, clockOffset = 0): Ui.GameState {
     currentPlayerId: s.currentPlayerId,
     tiles: s.tiles.map((t) => ({
       index: t.index, kind: t.kind, name: t.name, groupId: t.groupId ?? undefined,
-      price: t.price || undefined, rent: t.rent || t.baseRent || undefined,
+      price: t.price || undefined, baseRent: t.baseRent || undefined, rent: t.rent || t.baseRent || undefined,
       ownerId: t.ownerId, streak: t.streak, rentBumps: t.rentBumps,
     })),
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, color: g.color })),

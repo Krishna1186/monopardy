@@ -162,6 +162,9 @@
   .trade-btns { justify-content: stretch; }
   .trade-btns .btn { flex: 1; font-size: 15px; padding: 9px 10px 11px; }
   .trade-as { flex-basis: 100%; }
+  .trade-btns.multi { flex-wrap: nowrap; gap: 6px; }
+  .trade-btns.multi .trade-as { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .trade-btns.multi .btn { flex: 0 0 auto; font-size: 13px; padding: 7px 10px 9px; }
   .tsides { grid-template-columns: 1fr; gap: 8px; }
   .tswap { justify-self: center; transform: rotate(90deg); height: 18px; display: grid; place-items: center; }
   .tchips { display: grid; grid-template-columns: 1fr 1fr; }

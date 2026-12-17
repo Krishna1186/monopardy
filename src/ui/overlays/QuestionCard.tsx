@@ -322,7 +322,10 @@ function TurnStrip({ state, answering, canAnswer, buzzOpen, myBuzzers, localIds,
   } else if (buzzOpen) {
     if (myBuzzers.length) {
       tone = 'buzz';
-      text = hotseat ? `Buzzers open: ${myBuzzers.map((p) => p.name).join(', ')}` : 'Buzzers open. Buzz in to steal it!';
+      const race = state.phase === 'faceoff';
+      text = hotseat
+        ? `${race ? 'Race to buzz' : 'Buzzers open'}: ${myBuzzers.map((p) => p.name).join(', ')}`
+        : race ? 'Race to buzz. First in answers!' : 'Buzzers open. Buzz in to steal it!';
     } else {
       tone = 'lock';
       const names = state.players.filter((p) => state.buzzerEligible.includes(p.id)).map((p) => p.name);

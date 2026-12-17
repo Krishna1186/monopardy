@@ -49,6 +49,8 @@ export interface Tile {
   short?: string;
   groupId?: string;
   price?: number;
+  /** rent before group, streak and Brain Fever bonuses */
+  baseRent?: number;
   rent?: number;
   ownerId?: string | null;
   /** consecutive face-offs the owner has won on this tile */

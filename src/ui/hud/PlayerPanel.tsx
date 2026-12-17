@@ -6,10 +6,13 @@ import { CellGlyph } from '../board/Board';
 import { swatch } from '../theme';
 import { useCountUp } from '../lib/useCountUp';
 import { sfx } from '../lib/sfx';
+import { useTaunt } from '../lib/useTaunt';
+import { TauntArt } from '../components/taunts';
 
 interface Delta { id: number; amount: number }
 
-function PlayerRow({ p, active, owned, me }: { p: Player; active: boolean; owned: number; me: boolean }) {
+function PlayerRow({ p, active, owned, me, onPick }: { p: Player; active: boolean; owned: number; me: boolean; onPick?: (id: string) => void }) {
+  const taunt = useTaunt(p);
   const cells = useCountUp(p.brainCells);
   const prev = useRef(p.brainCells);
   const [deltas, setDeltas] = useState<Delta[]>([]);
@@ -31,12 +34,36 @@ function PlayerRow({ p, active, owned, me }: { p: Player; active: boolean; owned
       layout
       className={`prow${active ? ' active' : ''}${p.eliminated ? ' out' : ''}`}
       style={{ ['--pc' as string]: c.fill }}
+      role="button"
+      tabIndex={0}
+      aria-label={`See ${p.name}'s properties`}
+      onClick={() => onPick?.(p.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onPick?.(p.id)}
       transition={{ type: 'spring', stiffness: 400, damping: 32 }}
     >
       {active && <motion.div layoutId="active-bar" className="prow-active" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-      <div className="prow-avatar">
+      <motion.div
+        className="prow-avatar"
+        animate={taunt ? { rotate: [0, -12, 12, -8, 0], y: [0, -6, 0] } : { rotate: 0, y: 0 }}
+        transition={{ duration: 0.6 }}
+        key={taunt?.key ?? 'idle'}
+      >
         <Brain color={p.color} look={p.look} size={40} mood={p.eliminated ? 'dead' : low ? 'worried' : active ? 'happy' : 'idle'} />
-      </div>
+      </motion.div>
+      <AnimatePresence>
+        {taunt && (
+          <motion.div
+            key={taunt.key}
+            className="prow-taunt"
+            initial={{ opacity: 0, scale: 0.3, x: -10 }}
+            animate={{ opacity: 1, scale: 1, x: 0 }}
+            exit={{ opacity: 0, scale: 0.6 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+          >
+            <TauntArt id={taunt.id} size={34} />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="prow-body">
         <div className="prow-name">
           <span className="prow-n">{p.name}</span>
@@ -80,7 +107,7 @@ function PlayerRow({ p, active, owned, me }: { p: Player; active: boolean; owned
   );
 }
 
-export function PlayerPanel({ state, myId, hotseat }: { state: GameState; myId: string | null; hotseat: boolean }) {
+export function PlayerPanel({ state, myId, hotseat, onPick }: { state: GameState; myId: string | null; hotseat: boolean; onPick?: (id: string) => void }) {
   return (
     <motion.ul className="players panel" initial={{ x: -40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.3, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
       {state.players.map((p) => (
@@ -90,6 +117,7 @@ export function PlayerPanel({ state, myId, hotseat }: { state: GameState; myId: 
           active={p.id === state.currentPlayerId}
           owned={state.tiles.filter((t) => t.ownerId === p.id).length}
           me={!hotseat && p.id === myId}
+          onPick={onPick}
         />
       ))}
     </motion.ul>

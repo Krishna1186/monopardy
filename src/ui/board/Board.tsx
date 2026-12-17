@@ -1,4 +1,5 @@
 import {
+  AnimatePresence,
   animate,
   motion,
   useMotionValue,
@@ -23,6 +24,8 @@ import {
   centerOf,
 } from './geometry';
 import { ChanceIcon, StartIcon, cornerIcon } from './TileIcons';
+import { TauntArt } from '../components/taunts';
+import { useTaunt } from '../lib/useTaunt';
 import './board.css';
 
 export interface BoardHandle {
@@ -403,6 +406,7 @@ function Token({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const taunt = useTaunt(player);
   const mood = player.eliminated ? 'dead' : active ? 'happy' : 'idle';
   return (
     <>
@@ -413,9 +417,28 @@ function Token({
       <motion.div className={`token${active ? ' is-active' : ''}${player.eliminated ? ' is-out' : ''}`} style={{ transform: pos }}>
         <motion.div className="billboard" style={{ transform: billboard }}>
           <motion.div className="token-sprite" style={{ scaleY, scaleX, originY: 1, y: spriteY }}>
-            <div className="token-bob">
+            <motion.div
+              className="token-bob"
+              key={taunt?.key ?? 'idle'}
+              animate={taunt ? { y: [0, -22, 0, -10, 0], rotate: [0, -10, 10, -6, 0] } : {}}
+              transition={{ duration: 0.8 }}
+            >
               <Brain color={player.color} look={player.look} size={62} mood={mood} />
-            </div>
+            </motion.div>
+            <AnimatePresence>
+              {taunt && (
+                <motion.div
+                  key={taunt.key}
+                  className="token-taunt"
+                  initial={{ opacity: 0, scale: 0.2, y: 10, z: 90 }}
+                  animate={{ opacity: 1, scale: 1, y: 0, z: 90 }}
+                  exit={{ opacity: 0, scale: 0.5, y: -10, z: 90 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 16 }}
+                >
+                  <TauntArt id={taunt.id} size={44} />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         </motion.div>
       </motion.div>
