@@ -746,10 +746,10 @@ function resolveFaceoff(ctx: Ctx, answererId: PlayerId | null, choice: number) {
     winnerId = f.ownerId;
     message = `${oName} defends the tile. ${cName} pays ${rent}`;
   } else {
-    rent = stakes.ifWin;
+    rent = 0;
     refund = stakes.ownerMissPays;
     winnerId = f.challengerId;
-    message = `${oName} missed. ${cName} pays ${rent} and gets ${refund} from ${oName}`;
+    message = `${oName} missed. ${cName} pays nothing and gets ${refund} from ${oName}`;
   }
 
   if (answererId !== null) log(ctx, { type: 'answer', playerId: answererId, correct });

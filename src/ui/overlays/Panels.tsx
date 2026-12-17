@@ -103,7 +103,7 @@ export function RentPanel({ state, api, tile, groupName, color }: { state: GameS
           </div>
           <div className="challenge">
             <div className="challenge-head">
-              Or challenge {owner.name}. Right: you save. Wrong, or {owner.name} steals it: you pay extra. {owner.name} buzzes and misses: they pay you.
+              Or challenge {owner.name}. Right: you save. Wrong, or {owner.name} steals it: you pay extra. {owner.name} buzzes and misses: you pay nothing and get the saving.
             </div>
             <div className="challenge-row">
               {(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => {

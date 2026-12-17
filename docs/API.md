@@ -83,7 +83,7 @@ traded tile's owner-win counter.
   Each difficulty saves part of the rent (`challenge[d].saved`: 25/50/100 %).
   Challenger right pays `ifWin` (rent minus saved). Challenger wrong, or owner
   right, pays `ifLose` (rent plus saved). Owner buzzes and misses: the challenger
-  pays `ifWin` and the owner pays them `ownerMissPays`. Nobody buzzes: plain rent.
+  pays nothing and the owner pays them `ownerMissPays`. Nobody buzzes: plain rent.
 - **trade**: `trade` holds the live offer: `awaitingId`, `counters`, `declinedBy`
   and a 45 s `deadline` (silence declines). When it ends, `lastTradeResult`
   `{id, accepted, message}` is set and the phase returns to `rolling`.

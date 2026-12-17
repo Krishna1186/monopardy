@@ -117,7 +117,7 @@ export interface RentQuote {
   /**
    * Face-off outcomes per difficulty. ifWin: challenger pays this after a win.
    * ifLose: challenger pays this after a loss. ownerMissPays: what the owner
-   * pays the challenger if the owner buzzes and answers wrong (on top of ifWin).
+   * pays the challenger if the owner buzzes and answers wrong; the challenger then pays no rent.
    */
   challenge: Record<Difficulty, { saved: number; ifWin: number; ifLose: number; ownerMissPays: number }>;
 }

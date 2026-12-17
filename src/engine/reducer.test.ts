@@ -210,6 +210,14 @@ describe('rent and face-offs', () => {
     expect(s.faceoff!.winnerId).toBe('p0');
     expect(cash(s, 'p0')).toBe(S + base); // hard: pays nothing and gets the full rent
     expect(cash(s, 'p1')).toBe(S - base);
+
+    let e = landOn(own(game(), 'p1', 12), 12);
+    e = run(e, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
+    e = run(e, { type: 'BUZZ' }, 'p1');
+    e = run(e, { type: 'ANSWER', choice: wrong(e) }, 'p1');
+    const saved = Math.round((base * 0.25) / 5) * 5;
+    expect(cash(e, 'p0')).toBe(S + saved); // easy: pays nothing, gets the 25% saving
+    expect(cash(e, 'p1')).toBe(S - saved);
   });
   it('nobody buzzing means the usual rent', () => {
     const base = game().tiles[12].baseRent;

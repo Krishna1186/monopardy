@@ -11,7 +11,7 @@ From the brief: 1500 starting brain cells, 200 for crossing Start, out at 0.
 | Face-off: saving | easy 25 %, medium 50 %, hard 100 % of the rent | From the brief. |
 | Face-off: challenger right | pays rent minus the saving (hard is free) | |
 | Face-off: challenger wrong, or owner buzzes and is right | pays rent plus the saving (hard is 2x) | |
-| Face-off: owner buzzes and is wrong | challenger pays rent minus the saving, and the owner pays the challenger the saving | |
+| Face-off: owner buzzes and is wrong | challenger pays nothing, and the owner pays the challenger the saving | From the brief. |
 | Face-off: nobody buzzes | plain rent | |
 | Owner wins | every 3rd correct owner answer on a tile's face-offs (not necessarily in a row) adds 10 % to that tile's rent | From the brief. |
 | Chance | 50 / 100 / 150 by difficulty, 30 % ALL PLAY | Scaled down with the smaller purse. |
