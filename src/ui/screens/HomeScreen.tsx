@@ -81,6 +81,7 @@ export function HomeScreen({ api }: { api: GameApi }) {
               <input id="code" className="field code-field" maxLength={6} placeholder="ABCDE" value={code} onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, ''))} />
             </motion.div>
           )}
+          {api.room.status === 'connecting' && api.room.hint && <p className="hint">{api.room.hint}</p>}
           {api.room.status === 'error' && <p className="err">{api.room.error ?? 'Could not reach that room.'}</p>}
           <button className="btn btn-lg" disabled={!canGo || api.room.status === 'connecting'}>
             {api.room.status === 'connecting' ? 'Connecting...' : mode === 'create' ? 'Create room' : 'Join room'}

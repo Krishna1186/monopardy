@@ -74,6 +74,18 @@ describe('lobby', () => {
   });
 });
 
+describe('names', () => {
+  it('tags duplicate names so players can tell them apart', () => {
+    let s = createGame('X', 1);
+    s = run(s, { type: 'JOIN', name: 'Krishna' }, 'a');
+    s = run(s, { type: 'JOIN', name: 'krishna' }, 'b');
+    s = run(s, { type: 'JOIN', name: 'Krishna' }, 'c');
+    expect(s.players.map((p) => p.name)).toEqual(['Krishna', 'krishna (2)', 'Krishna (3)']);
+    s = run(s, { type: 'JOIN', name: 'Krishna' }, 'a'); // rejoin keeps own name
+    expect(s.players[0].name).toBe('Krishna');
+  });
+});
+
 describe('cosmetics', () => {
   it('lets players pick a unique colour and merge cosmetics in the lobby', () => {
     let s = createGame('X', 1);

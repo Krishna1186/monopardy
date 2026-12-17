@@ -20,7 +20,11 @@ export interface ClientSnapshot {
   peers: PlayerId[];
 }
 
-const JOIN_TIMEOUT_MS = 6000;
+/** How long a joiner keeps looking for the host. Long, because a phone host that
+ * switched apps (e.g. to share the invite on WhatsApp) is suspended until it returns. */
+const JOIN_TIMEOUT_MS = 60000;
+const JOIN_RETRY_MS = 2500;
+const JOIN_SLOW_NOTICE_MS = 6000;
 const HOST_GRACE_MS = 4000;
 
 /**
@@ -39,7 +43,13 @@ export class GameClient {
   private peers: PlayerId[] = [];
   private listeners = new Set<(s: ClientSnapshot) => void>();
   private tickTimer: ReturnType<typeof setInterval> | null = null;
-  private joinTimer: ReturnType<typeof setTimeout> | null = null;
+  private joinTimer: ReturnType<typeof setInterval> | null = null;
+  private onVisible = () => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    // Coming back from the background (iOS suspends the tab): resync with the room.
+    if (this.isHost) this.broadcast();
+    else this.transport.send({ t: 'hello', from: this.myId });
+  };
   private hostMissingSince: number | null = null;
   private snapshot: ClientSnapshot;
   /** Extra seats played from this browser (hot-seat). */
@@ -87,15 +97,34 @@ export class GameClient {
       this.applyAsHost({ type: 'JOIN', name: this.myName }, this.myId);
       this.startTicking();
     } else {
-      this.transport.send({ t: 'hello', from: this.myId });
-      this.transport.send({ t: 'action', from: this.myId, action: { type: 'JOIN', name: this.myName } });
-      this.joinTimer = setTimeout(() => {
-        if (this.state) return;
-        this.fail(this.transport.kind === 'local'
-          ? 'Room not found. Online play is not set up on this site yet, so rooms only work between tabs of the same browser.'
-          : 'Room not found. Check the code, or ask the host to keep the game open.');
-      }, JOIN_TIMEOUT_MS);
+      const startedAt = Date.now();
+      const knock = () => {
+        if (this.state?.players.some((p) => p.id === this.myId)) {
+          if (this.joinTimer) clearInterval(this.joinTimer);
+          this.joinTimer = null;
+          return;
+        }
+        const waited = Date.now() - startedAt;
+        const limit = this.transport.kind === 'local' ? JOIN_SLOW_NOTICE_MS : JOIN_TIMEOUT_MS;
+        if (waited >= limit) {
+          if (this.joinTimer) clearInterval(this.joinTimer);
+          this.joinTimer = null;
+          this.fail(this.transport.kind === 'local'
+            ? 'Room not found. Online play is not set up on this site yet, so rooms only work between tabs of the same browser.'
+            : 'Room not found. Check the code, and make sure the host has the game open on screen.');
+          return;
+        }
+        if (waited >= JOIN_SLOW_NOTICE_MS && !this.state && this.notice === null) {
+          this.notice = 'Waiting for the host. If they switched apps, ask them to come back to the game.';
+          this.emit();
+        }
+        this.transport.send({ t: 'hello', from: this.myId });
+        this.transport.send({ t: 'action', from: this.myId, action: { type: 'JOIN', name: this.myName } });
+      };
+      knock();
+      this.joinTimer = setInterval(knock, JOIN_RETRY_MS);
     }
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
   }
 
   /** Sends an action as `as` (defaults to me). `as` must be one of localIds. */
@@ -123,7 +152,8 @@ export class GameClient {
   leave(): void {
     for (const id of this.localIds) this.dispatch({ type: 'LEAVE' }, id);
     this.stopTicking();
-    if (this.joinTimer) clearTimeout(this.joinTimer);
+    if (this.joinTimer) clearInterval(this.joinTimer);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
     this.transport.close();
     this.listeners.clear();
   }
@@ -142,13 +172,15 @@ export class GameClient {
         if (m.from === this.myId) return;
         const incoming = m.state;
         const cur = this.state;
-        // Accept newer state, or any state from a different host (host migration).
-        if (cur && incoming.version < cur.version && incoming.hostId === cur.hostId) return;
+        // Only ever move forward. Host hand-over bumps the version, so a host that
+        // wakes up from the background with an old state cannot overwrite the room.
+        if (cur && incoming.version <= cur.version && incoming.hostId === cur.hostId) return;
+        if (cur && incoming.version < cur.version) return;
         this.state = incoming;
         this.clockOffset = m.sentAt - Date.now();
         this.notice = null;
         if (this.joinTimer && incoming.players.some((p) => p.id === this.myId)) {
-          clearTimeout(this.joinTimer);
+          clearInterval(this.joinTimer);
           this.joinTimer = null;
         }
         if (this.isHost) this.startTicking();

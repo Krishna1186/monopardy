@@ -10,7 +10,7 @@ class Hub {
   presence() { for (const m of this.members.values()) m.peersChanged(this.peers()); }
 }
 class MemoryTransport implements Transport {
-  readonly kind = 'local' as const;
+  readonly kind = 'supabase' as const;
   private msgCbs: ((m: NetMessage) => void)[] = [];
   private peerCbs: ((ids: PlayerId[]) => void)[] = [];
   constructor(private hub: Hub, private id: PlayerId) {}
@@ -101,5 +101,29 @@ describe('GameClient', () => {
     expect(b.isHost).toBe(true);
     expect(b.getSnapshot().state!.players.find((p) => p.id === 'a')!.connected).toBe(false);
     b.leave();
+  });
+});
+
+describe('joining a backgrounded host', () => {
+  it('keeps knocking until the host comes back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const hub = new Hub();
+    const host = new GameClient(new MemoryTransport(hub, 'h'), 'R', 'h', 'H', true);
+    await host.start();
+    // Host app is suspended: it stops receiving messages.
+    const hostT = hub.members.get('h')!;
+    hub.members.delete('h');
+    const guest = new GameClient(new MemoryTransport(hub, 'g'), 'R', 'g', 'G', false);
+    await guest.start();
+    vi.advanceTimersByTime(10000);
+    await flush();
+    expect(guest.getSnapshot().status).toBe('connecting');
+    expect(guest.getSnapshot().notice).toMatch(/Waiting for the host/);
+    hub.members.set('h', hostT); // host returns
+    vi.advanceTimersByTime(3000);
+    await flush();
+    expect(guest.getSnapshot().state!.players.map((p) => p.id)).toEqual(['h', 'g']);
+    host.leave();
+    guest.leave();
   });
 });
