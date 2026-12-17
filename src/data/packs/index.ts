@@ -13,9 +13,10 @@ import { BIG_PACK_2 } from './2026-12-big-2';
 import { BIG_PACK_3 } from './2026-12-big-3';
 import { BIG_PACK_4 } from './2026-12-big-4';
 import { BIG_PACK_5 } from './2026-12-big-5';
+import { BIG_PACK_6 } from './2026-12-big-6';
 
 /**
  * Every question pack, oldest first. To add fresh questions, create a new
  * file in this folder (see docs/QUESTIONS.md) and append it here.
  */
-export const PACKS: QuestionPack[] = [LAUNCH_PACK_1, LAUNCH_PACK_2, LAUNCH_PACK_3, LAUNCH_CHANCE_PACK, MORE_PACK_1, MORE_PACK_2, MORE_PACK_3, MORE_PACK_4, MORE_CHANCE_PACK, BIG_PACK_1, BIG_PACK_2, BIG_PACK_3, BIG_PACK_4, BIG_PACK_5];
+export const PACKS: QuestionPack[] = [LAUNCH_PACK_1, LAUNCH_PACK_2, LAUNCH_PACK_3, LAUNCH_CHANCE_PACK, MORE_PACK_1, MORE_PACK_2, MORE_PACK_3, MORE_PACK_4, MORE_CHANCE_PACK, BIG_PACK_1, BIG_PACK_2, BIG_PACK_3, BIG_PACK_4, BIG_PACK_5, BIG_PACK_6];
