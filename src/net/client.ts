@@ -2,6 +2,8 @@ import type { Action, AnyAction, GameState, PlayerId } from '../shared/types';
 import { createGame, reduce } from '../engine/reducer';
 import { TIMING } from '../engine/config';
 import { randomSeed } from '../engine/rng';
+import { clearSeenLookup, setSeenLookup } from '../engine/questions';
+import { SeenHistory } from './seenHistory';
 import type { NetMessage, Transport } from './transport';
 
 export type RoomStatus = 'idle' | 'connecting' | 'open' | 'playing' | 'error';
@@ -42,6 +44,11 @@ export class GameClient {
   private joinTimer: ReturnType<typeof setTimeout> | null = null;
   private hostMissingSince: number | null = null;
   private snapshot: ClientSnapshot;
+  /** Questions anyone in the room has seen in earlier games. */
+  readonly history: SeenHistory;
+  /** Peers whose history we have merged (and answered with ours). */
+  private historyFrom = new Set<PlayerId>();
+  private lastSeenQuestion: string | null = null;
   /** Extra seats played from this browser (hot-seat). */
   readonly localIds: PlayerId[];
 
@@ -51,7 +58,10 @@ export class GameClient {
     readonly myId: PlayerId,
     private readonly myName: string,
     private readonly creating: boolean,
+    history?: SeenHistory,
   ) {
+    this.history = history ?? new SeenHistory();
+    setSeenLookup(this.history.lookup);
     this.localIds = [myId];
     this.snapshot = this.makeSnapshot();
   }
@@ -82,6 +92,7 @@ export class GameClient {
       this.fail(e instanceof Error ? e.message : 'Connection failed');
       return;
     }
+    this.shareHistory();
     if (this.creating) {
       this.state = createGame(this.roomCode, randomSeed());
       this.applyAsHost({ type: 'JOIN', name: this.myName }, this.myId);
@@ -126,6 +137,7 @@ export class GameClient {
     if (this.joinTimer) clearTimeout(this.joinTimer);
     this.transport.close();
     this.listeners.clear();
+    clearSeenLookup(this.history.lookup);
   }
 
   /* ---------------- internals ---------------- */
@@ -157,6 +169,14 @@ export class GameClient {
         this.emit();
         break;
       }
+      case 'history':
+        this.history.merge(m.seen);
+        if (!this.historyFrom.has(m.from)) {
+          // First time we hear from this player: answer once so they learn our history too.
+          this.historyFrom.add(m.from);
+          this.shareHistory();
+        }
+        break;
       case 'error':
         if (!this.localIds.includes(m.to)) return;
         if (!this.state?.players.some((p) => p.id === m.to) && m.to === this.myId) {
@@ -232,6 +252,17 @@ export class GameClient {
     this.emit();
   }
 
+  private shareHistory() {
+    this.transport.send({ t: 'history', from: this.myId, seen: this.history.recent() });
+  }
+
+  /** Every device remembers each question it was shown, host or not. */
+  private noteSeen() {
+    const id = this.state?.activeQuestion?.question.id ?? null;
+    if (id && id !== this.lastSeenQuestion) this.history.record(id, Date.now());
+    this.lastSeenQuestion = id;
+  }
+
   private broadcast() {
     if (!this.state) return;
     this.transport.send({ t: 'state', from: this.myId, state: this.state, sentAt: Date.now() + this.clockOffset });
@@ -281,6 +312,7 @@ export class GameClient {
   }
 
   private emit() {
+    this.noteSeen();
     this.snapshot = this.makeSnapshot();
     for (const cb of this.listeners) cb(this.snapshot);
   }
