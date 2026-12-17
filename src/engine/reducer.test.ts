@@ -122,7 +122,7 @@ describe('buying via gatekeeper trivia', () => {
     expect(cash(s, 'p0')).toBe(S - 220);
     expect(s.currentPlayerId).toBe('p1');
   });
-  it('a wrong answer opens the buzzer to others without revealing the pick, with 12 s to read and 3 s to answer', () => {
+  it('a wrong answer opens the buzzer to others without revealing the pick, with 15 s to read and 3 s to answer', () => {
     let s = landOn(game(), 1);
     const bad = wrong(s);
     s = run(s, { type: 'ANSWER', choice: bad }, 'p0');
@@ -131,7 +131,7 @@ describe('buying via gatekeeper trivia', () => {
     expect(s.activeQuestion!.question.struckOptions).toEqual([]);
     expect(s.activeQuestion!.misses).toEqual([{ playerId: 'p0', timedOut: false }]);
     expect(JSON.stringify(s.activeQuestion)).not.toContain(`"chosenIndex":${bad}`);
-    expect(s.phaseDeadline).toBe(now + 12000);
+    expect(s.phaseDeadline).toBe(now + 15000);
     expect(reduce(s, { type: 'BUZZ' }, 'p0', now).error).toBeTruthy();
     s = run(s, { type: 'BUZZ' }, 'p2');
     expect(s.activeQuestion!.answeringPlayerId).toBe('p2');
@@ -434,11 +434,37 @@ describe('taunts and face-off timing', () => {
     expect(s.log.length).toBe(logBefore); // taunts are not logged
     expect(s.players[0].taunt).toMatchObject({ id: 'gg', seq: 2 }); // a repeat re-animates
   });
-  it('a face-off gives 30 s to read and buzz, then 3 s to answer', () => {
+  it('a face-off gives 15 s to read and buzz, then 3 s to answer; the rent screen 30 s', () => {
     let s = landOn(own(game(), 'p1', 12), 12);
-    s = run(s, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
     expect(s.phaseDeadline).toBe(now + 30000);
+    s = run(s, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
+    expect(s.phaseDeadline).toBe(now + 15000);
     s = run(s, { type: 'BUZZ' }, 'p1');
     expect(s.phaseDeadline).toBe(now + 3000);
   });
+  it('the lander gets 20 s on their own question at every difficulty', () => {
+    const s = landOn(game(), 16); // a hard (pricey) tile
+    expect(s.phase).toBe('question');
+    expect(s.phaseDeadline).toBe(now + 20000);
+  });
+  it('a wrong ALL PLAY chance answer costs half the reward', () => {
+    let s = game();
+    const chance = s.tiles.find((t) => t.kind === 'chance')!.index;
+    let tries = 0;
+    do {
+      s = game();
+      s.internal.rngState = 1000 + tries++;
+      s = landOn(s, chance);
+    } while (!s.chance?.allPlay && tries < 200);
+    expect(s.chance!.allPlay).toBe(true);
+    const reward = s.chance!.reward;
+    expect([100, 150, 200]).toContain(reward);
+    s = run(s, { type: 'CONTINUE' }, s.currentPlayerId);
+    expect(s.phase).toBe('buzzer');
+    s = run(s, { type: 'BUZZ' }, 'p1');
+    s = run(s, { type: 'ANSWER', choice: wrong(s) }, 'p1');
+    expect(cash(s, 'p1')).toBe(S - reward / 2);
+    expect(s.log.at(-1)!.text).toMatch(/lost/);
+  });
 });
+

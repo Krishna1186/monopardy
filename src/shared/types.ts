@@ -197,6 +197,7 @@ export type GameEvent =
   | { type: 'streakBonus'; tileIndex: number; multiplier: number }
   | { type: 'chanceWin'; playerId: PlayerId; amount: number }
   | { type: 'chanceMiss'; playerId: PlayerId | null }
+  | { type: 'chancePenalty'; playerId: PlayerId; amount: number }
   | { type: 'answer'; playerId: PlayerId; correct: boolean }
   | { type: 'trade'; fromId: PlayerId; toId: PlayerId; terms: TradeTerms }
   | { type: 'tradeOffer'; fromId: PlayerId; toId: PlayerId | null; kind: 'swap' | 'sell' }

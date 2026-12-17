@@ -80,7 +80,7 @@ traded tile's owner-win counter.
 - **rent**: `rentQuote` holds base, group bonus, streak bonus, Brain Fever bonus
   (from `state.lap`, the leader's lap; each player has `laps` completed),
   the total, and what each face-off difficulty costs if won or lost.
-- **faceoff**: challenger and owner have 30 s to read and race to `BUZZ`; the first buzzer answers within 3 s.
+- **faceoff**: challenger and owner have 15 s to read and race to `BUZZ`; the first buzzer answers within 3 s.
   Each difficulty saves part of the rent (`challenge[d].saved`: 25/50/100 %).
   Challenger right pays `ifWin` (rent minus saved). Challenger wrong, or owner
   right, pays `ifLose` (rent plus saved). Owner buzzes and misses: the challenger
@@ -118,9 +118,9 @@ docs/QUESTIONS.md.
 
 ## Timers and taunts
 
-- Gatekeeper and solo chance questions: 20 / 22 / 25 s by difficulty. Buzzer
-  rounds (after a miss, ALL PLAY chance): 12 s to read and buzz, then 3 s to
-  answer. Face-offs: 30 s to read and buzz, then 3 s. The host allows 0.7 s of
+- The lander's own question (gatekeeper or solo chance): 20 s. Every buzzer
+  round (after a miss, ALL PLAY chance, face-offs): 15 s to read and buzz, then
+  3 s to answer. The rent screen (pay or pick a face-off): 30 s. Reveal: 8 s. The host allows 0.7 s of
   network grace after an answer timer runs out.
 - A miss is recorded in `activeQuestion.misses` as `{playerId, timedOut}`; the
   option picked is never sent, so buzzers can't see it.

@@ -67,7 +67,8 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   // Only the player answering sees the question; everyone else waits until
   // the buzzers open or the answer is revealed.
   // A solo chance question is shown to everyone (read only); only the lander answers.
-  const hidden = !!answering && !api.localIds.includes(answering.id) && !q.revealed && state.phase !== 'chance';
+  // On ALL PLAY, whoever buzzed answers in private like any other buzzer round.
+  const hidden = !!answering && !api.localIds.includes(answering.id) && !q.revealed && (state.phase !== 'chance' || !!state.chance?.allPlay);
 
   // Stamp feedback. The engine passes a miss straight on to the buzzers with no
   // reveal beat, so a miss is detected here: the answerer cleared and a new entry

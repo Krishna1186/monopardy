@@ -13,7 +13,7 @@ const RULES: [string, string][] = [
   ['Pay or challenge', 'On someone else\'s tile, pay rent (30% of its price) or challenge the owner. Easy saves 25%, Medium 50%, Hard all of it. Miss, or let the owner steal it, and you pay that much extra. If the owner buzzes and misses, you pay nothing and they pay you the saving.'],
   ['Build a monopoly', 'Own a whole topic group and its rents double. Every 3 face-offs the owner wins on a tile add 10% to its rent.'],
   ['Swap and sell', 'On your turn, before rolling, offer tiles and cash to one player, or sell a tile to the whole table. Up to 2 counter-offers, then both must agree.'],
-  ['Stay sharp', 'Once the leader finishes 8 laps, every rent rises 15% each lap. Hit zero and you are braindead. The last brain standing wins.'],
+  ['Stay sharp', 'From the 6th lap of the leading player, every rent rises 15% each lap. Hit zero and you are braindead. The last brain standing wins.'],
 ];
 
 export function LobbyScreen({ api }: { api: GameApi }) {

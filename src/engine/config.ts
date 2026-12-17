@@ -27,7 +27,7 @@ export const ECONOMY = {
    * further lap the leader starts (compounding). Without it the Start bonus
    * keeps everyone afloat forever; see docs/ECONOMY.md.
    */
-  inflationAfterLap: 8,
+  inflationAfterLap: 5, // rents start rising when the leader starts lap 6
   inflationPerLap: 0.15,
   /**
    * Face-off stakes: the share of rent at stake at each difficulty ("saved").
@@ -41,7 +41,9 @@ export const ECONOMY = {
   maxTradeCounters: 2,
   maxTradesPerTurn: 3,
   /** Chance card rewards by difficulty. */
-  chanceReward: { easy: 50, medium: 100, hard: 150 } as Record<Difficulty, number>,
+  chanceReward: { easy: 100, medium: 150, hard: 200 } as Record<Difficulty, number>,
+  /** ALL PLAY chance: a wrong answer (or no answer after buzzing) costs this share of the reward */
+  chanceAllPlayPenalty: 0.5,
   chanceAllPlayShare: 0.3,
   chanceDifficultyWeights: { easy: 0.4, medium: 0.4, hard: 0.2 } as Record<Difficulty, number>,
 } as const;
@@ -51,14 +53,14 @@ export const TIMING = {
   diceRollMs: 1100, // dice tumble before the first hop
   hopMs: 380, // one tile hop
   landingZoomMs: 1100, // camera zoom to the landing tile before the card appears
-  questionMs: { easy: 20000, medium: 22000, hard: 25000 } as Record<Difficulty, number>,
-  buzzerWindowMs: 12000, // buzzers open: time to read the question and buzz
-  faceoffBuzzMs: 30000, // face-off: challenger and owner read and race to buzz
+  questionMs: { easy: 20000, medium: 20000, hard: 20000 } as Record<Difficulty, number>, // the lander's own question
+  buzzerWindowMs: 15000, // buzzers open: time to read the question and buzz
+  faceoffBuzzMs: 15000, // face-off: challenger and owner read and race to buzz
   buzzAnswerMs: 3000, // after buzzing: time to pick an answer
   buyDecisionMs: 15000,
-  rentDecisionMs: 15000,
+  rentDecisionMs: 30000, // the rent screen: pay, or pick easy / medium / hard
   chanceIntroMs: 5000,
-  revealMs: 3200,
+  revealMs: 8000, // stamp, then the card flips to the fun fact
   tradeComposeMs: 60000, // roll timer while the current player builds an offer
   tradeResponseMs: 45000, // each side gets this long to answer an offer or counter
   answerGraceMs: 700, // network allowance after an answer timer runs out
