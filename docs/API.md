@@ -51,13 +51,13 @@ The UI imports `useGame` from `src/ui/game.ts`, which re-exports
 | --- | --- | --- |
 | `JOIN {name}` / `LEAVE` | anyone | lobby (JOIN mid-game only reconnects an existing player) |
 | `START` / `RESTART` | host | lobby / gameover |
-| `ROLL` | current player | `rolling` (auto-rolls after 30 s) |
+| `ROLL` | current player | `rolling`. Never automatic while the player is connected; a player gone from the room for 60 s is rolled for |
 | `ANSWER {choice}` | `activeQuestion.answeringPlayerId` | `question`, or `faceoff` after buzzing |
 | `BUZZ` | anyone in `buzzerEligible` | `buzzer`, `faceoff` |
 | `BUY` / `PASS` | `pendingBuy.playerId` | `buy` |
 | `PAY_RENT` / `CHALLENGE {difficulty}` | current player | `rent` |
 | `CONTINUE` | current player | `chance` (skip the card intro) |
-| `PLAN_TRADE` | current player | `rolling`: opening the trade composer extends the auto-roll to 60 s, once per offer |
+| `PLAN_TRADE` | current player | `rolling`: kept for compatibility; only extends the 60 s timer of a disconnected player |
 | `PROPOSE_TRADE {kind, toId, terms}` | current player | `rolling`, up to 3 offers a turn. `kind` is `swap` or `sell`; `toId` null means a sale to the whole table |
 | `ACCEPT_TRADE` / `REJECT_TRADE` | `trade.awaitingId`, or any other live player for a table sale | `trade` |
 | `COUNTER_TRADE {terms}` | `trade.awaitingId` | `trade`, at most 2 counters per offer (only offers to one player) |
@@ -101,3 +101,18 @@ Besides `action`, `state`, `hello` and `error`, clients exchange
 `{ t: 'history', from, seen: [questionId, hoursSinceEpoch][] }` once per peer
 so the host can prefer questions nobody in the room has seen. See
 docs/QUESTIONS.md.
+
+## Staying in sync
+
+- The host broadcasts the full state after every change, plus a small heartbeat
+  (`{t:'beat', term, version}`) every 1.5 s. A guest that sees a newer version
+  than it has, or hears nothing for 4 s, asks again with `hello`.
+- States only move forward: a higher `hostTerm` wins, then a higher `version`.
+  `hostTerm` goes up on every host hand-over, so an old host coming back from the
+  background adopts the room's state and steps down.
+- Guest actions carry `{cid, seq}`. The host acks each one and ignores repeats;
+  unacked actions are resent every 1.2 s, up to 4 times.
+- A guest takes over hosting only when the host has sent nothing, not even a
+  heartbeat, for 15 s and is gone from presence (or 45 s if presence still lists
+  it). The hand-over gives running timers 8 s of grace.
+

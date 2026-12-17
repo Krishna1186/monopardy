@@ -27,7 +27,30 @@ export interface ClientSnapshot {
 const JOIN_TIMEOUT_MS = 60000;
 const JOIN_RETRY_MS = 2500;
 const JOIN_SLOW_NOTICE_MS = 6000;
-const HOST_GRACE_MS = 4000;
+/** Host heartbeat. Guests that miss a state notice the version gap and ask again. */
+const BEAT_MS = 1500;
+/** A guest asks for the state if it has heard nothing from the host for this long. */
+const RESYNC_AFTER_MS = 4000;
+/** Take over only after the host has been silent this long and is gone from presence... */
+const HOST_SILENT_MS = 15000;
+/** ...or silent this long even if presence still lists it (a frozen tab). */
+const HOST_FROZEN_MS = 45000;
+/** Unacked actions are resent this often, this many times. */
+const RESEND_MS = 1200;
+const RESEND_TRIES = 4;
+
+/** True when `a` should replace `b`: a newer host term wins, then a newer version. */
+export function isNewer(a: GameState, b: GameState | null): boolean {
+  if (!b) return true;
+  const ta = a.hostTerm ?? 0;
+  const tb = b.hostTerm ?? 0;
+  if (ta !== tb) return ta > tb;
+  if (a.hostId !== b.hostId) {
+    // Two hosts in the same term (both took over at once): the lower id wins.
+    return (a.hostId ?? '') < (b.hostId ?? '');
+  }
+  return a.version > b.version;
+}
 
 /**
  * Host-authoritative game session over a Transport.
@@ -45,14 +68,25 @@ export class GameClient {
   private peers: PlayerId[] = [];
   private listeners = new Set<(s: ClientSnapshot) => void>();
   private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
+  /** last time we heard anything from the current host (local clock) */
+  private lastHostMsg = Date.now();
+  private lastHello = 0;
+  private lastBeat = 0;
+  /** this browser's id for action acks, and its next action number */
+  private readonly cid = Math.random().toString(36).slice(2, 10);
+  private seq = 0;
+  private pending = new Map<number, { msg: NetMessage; sentAt: number; tries: number }>();
+  /** host side: actions already handled, `${cid}:${seq}` -> local time */
+  private handled = new Map<string, number>();
   private joinTimer: ReturnType<typeof setInterval> | null = null;
   private onVisible = () => {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     // Coming back from the background (iOS suspends the tab): resync with the room.
+    // Ask even as host: someone may have taken over while we were away.
     if (this.isHost) this.broadcast();
-    else this.transport.send({ t: 'hello', from: this.myId });
+    this.hello(true);
   };
-  private hostMissingSince: number | null = null;
   private snapshot: ClientSnapshot;
   /** Questions anyone in the room has seen in earlier games. */
   readonly history: SeenHistory;
@@ -136,13 +170,56 @@ export class GameClient {
       this.joinTimer = setInterval(knock, JOIN_RETRY_MS);
     }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
+    this.syncTimer = setInterval(() => this.syncLoop(), 500);
+  }
+
+  /** Heartbeats, resyncs, action resends and host takeover, twice a second. */
+  private syncLoop() {
+    const now = Date.now();
+    if (!this.state) return;
+    if (this.isHost) {
+      if (now - this.lastBeat >= BEAT_MS) {
+        this.lastBeat = now;
+        this.transport.send({
+          t: 'beat', from: this.myId, term: this.state.hostTerm ?? 0, version: this.state.version, sentAt: now + this.clockOffset,
+        });
+      }
+      for (const [k, at] of this.handled) if (now - at > 60000) this.handled.delete(k);
+      return;
+    }
+    if (now - this.lastHostMsg >= RESYNC_AFTER_MS) this.hello();
+    for (const [seq, p] of this.pending) {
+      if (now - p.sentAt < RESEND_MS) continue;
+      if (p.tries >= RESEND_TRIES) {
+        this.pending.delete(seq);
+        continue;
+      }
+      p.tries += 1;
+      p.sentAt = now;
+      this.transport.send(p.msg);
+    }
+    this.checkHost();
+  }
+
+  /** Ask the host for the full state, at most once a second unless forced. */
+  private hello(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastHello < 1000) return;
+    this.lastHello = now;
+    this.transport.send({ t: 'hello', from: this.myId });
   }
 
   /** Sends an action as `as` (defaults to me). `as` must be one of localIds. */
   dispatch(action: Action, as: PlayerId = this.myId): void {
     if (!this.localIds.includes(as)) return;
-    if (this.isHost) this.applyAsHost(action, as);
-    else this.transport.send({ t: 'action', from: as, action });
+    if (this.isHost) {
+      this.applyAsHost(action, as);
+      return;
+    }
+    const seq = ++this.seq;
+    const msg: NetMessage = { t: 'action', from: as, action, seq, cid: this.cid };
+    this.pending.set(seq, { msg, sentAt: Date.now(), tries: 0 });
+    this.transport.send(msg);
   }
 
   /** Hot-seat: adds another player who plays from this browser. Lobby only. */
@@ -164,6 +241,9 @@ export class GameClient {
     for (const id of this.localIds) this.dispatch({ type: 'LEAVE' }, id);
     this.stopTicking();
     if (this.joinTimer) clearInterval(this.joinTimer);
+    if (this.syncTimer) clearInterval(this.syncTimer);
+    this.syncTimer = null;
+    this.pending.clear();
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
     this.transport.close();
     this.listeners.clear();
@@ -174,21 +254,46 @@ export class GameClient {
 
   private onMessage(m: NetMessage) {
     switch (m.t) {
-      case 'action':
-        if (this.isHost) this.applyAsHost(m.action, m.from);
+      case 'action': {
+        if (!this.isHost) break;
+        if (m.cid && m.seq !== undefined) {
+          const key = `${m.cid}:${m.seq}`;
+          const repeat = this.handled.has(key);
+          this.handled.set(key, Date.now());
+          this.transport.send({ t: 'ack', from: this.myId, cid: m.cid, seq: m.seq });
+          if (repeat) break; // a resend of something we already applied
+        }
+        this.applyAsHost(m.action, m.from);
+        break;
+      }
+      case 'ack':
+        if (m.cid === this.cid) this.pending.delete(m.seq);
         break;
       case 'hello':
         if (this.isHost && this.state) this.broadcast();
         break;
+      case 'beat': {
+        if (m.from === this.myId) return;
+        const cur = this.state;
+        if (cur && m.from === cur.hostId) this.lastHostMsg = Date.now();
+        const term = cur?.hostTerm ?? 0;
+        // We are behind (missed a state) or someone else now hosts a newer term: fetch it.
+        if (!cur || m.term > term || (m.term === term && m.version > cur.version && m.from === cur.hostId)) this.hello();
+        break;
+      }
       case 'state': {
         if (m.from === this.myId) return;
         const incoming = m.state;
         const cur = this.state;
-        // Only ever move forward. Host hand-over bumps the version, so a host that
-        // wakes up from the background with an old state cannot overwrite the room.
-        if (cur && incoming.version <= cur.version && incoming.hostId === cur.hostId) return;
-        if (cur && incoming.version < cur.version) return;
+        if (cur && incoming.hostId === cur.hostId && m.from === cur.hostId) this.lastHostMsg = Date.now();
+        // Only ever move forward: newer host term first, then newer version. A host
+        // that wakes up from the background with an old state cannot overwrite the room,
+        // and on seeing a newer term it steps down.
+        if (!isNewer(incoming, cur)) return;
+        const wasHost = this.isHost;
         this.state = incoming;
+        if (incoming.hostId !== this.myId) this.lastHostMsg = Date.now();
+        if (wasHost && !this.isHost) this.handled.clear();
         this.clockOffset = m.sentAt - Date.now();
         this.notice = null;
         if (this.joinTimer && incoming.players.some((p) => p.id === this.myId)) {
@@ -232,35 +337,29 @@ export class GameClient {
     this.emit();
   }
 
-  /** If the host vanished, the earliest-joined connected player takes over. */
+  /**
+   * If the host has gone quiet, the earliest-joined connected player takes over.
+   * Presence alone is not trusted (it flickers on a laggy phone): the host must
+   * also have sent nothing, not even a heartbeat, for HOST_SILENT_MS.
+   */
   private checkHost() {
     const s = this.state;
-    if (!s || !s.hostId || this.isHost) {
-      this.hostMissingSince = null;
-      return;
-    }
+    if (!s || !s.hostId || this.isHost) return;
+    const silent = Date.now() - this.lastHostMsg;
     const hostPeer = s.hostId.split('~')[0];
-    if (this.peers.includes(hostPeer)) {
-      this.hostMissingSince = null;
-      return;
-    }
-    const now = Date.now();
-    if (this.hostMissingSince === null) {
-      this.hostMissingSince = now;
-      setTimeout(() => this.checkHost(), HOST_GRACE_MS + 100);
-      return;
-    }
-    if (now - this.hostMissingSince < HOST_GRACE_MS) return;
+    const gone = !this.peers.includes(hostPeer);
+    if (!(gone && silent >= HOST_SILENT_MS) && silent < HOST_FROZEN_MS) return;
     const successor = s.players
-      .filter((p) => this.peers.includes(p.id) && !p.id.includes('~'))
+      .filter((p) => this.peers.includes(p.id) && !p.id.includes('~') && p.id !== s.hostId)
       .sort((a, b) => a.joinedAt - b.joinedAt)[0];
-    if (successor?.id === this.myId) {
-      // clockOffset already maps our clock onto the old host's, so deadlines carry over.
-      this.applyAsHost({ type: 'SET_HOST', playerId: this.myId }, null);
-      const connected = s.players.filter((p) => this.peers.includes(p.id.split('~')[0])).map((p) => p.id);
-      this.applyAsHost({ type: 'PRESENCE', connected }, null);
-      this.startTicking();
-    }
+    if (successor?.id !== this.myId) return;
+    // clockOffset already maps our clock onto the old host's; SET_HOST also gives
+    // every running timer a grace period so nobody is moved by a stale deadline.
+    this.applyAsHost({ type: 'SET_HOST', playerId: this.myId }, null);
+    const connected = s.players.filter((p) => this.peers.includes(p.id.split('~')[0]) && p.id !== s.hostId).map((p) => p.id);
+    this.applyAsHost({ type: 'PRESENCE', connected }, null);
+    this.pending.clear();
+    this.startTicking();
   }
 
   private applyAsHost(action: AnyAction, from: PlayerId | null) {

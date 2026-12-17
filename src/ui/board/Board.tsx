@@ -279,7 +279,7 @@ function TileFace({ tile }: { tile: Tile }) {
   if (tile.kind === 'start') {
     return (
       <div className="face-corner face-start">
-        <span className="face-collect">Collect 500</span>
+        <span className="face-collect">Collect 200</span>
         <span className="face-title big">START</span>
         <StartIcon />
       </div>

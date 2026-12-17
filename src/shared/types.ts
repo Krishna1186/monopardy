@@ -213,6 +213,7 @@ export interface LogEntry {
 export interface GameState {
   id: string; // room code
   version: number; // increments on every change
+  hostTerm: number; // increments on every host hand-over; a higher term always wins
   phase: Phase;
   hostId: PlayerId | null;
   players: Player[];

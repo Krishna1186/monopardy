@@ -14,11 +14,24 @@ class MemoryTransport implements Transport {
   readonly kind = 'supabase' as const;
   private msgCbs: ((m: NetMessage) => void)[] = [];
   private peerCbs: ((ids: PlayerId[]) => void)[] = [];
-  constructor(private hub: Hub, private id: PlayerId) {}
+  /** network conditions for messages this client sends and receives */
+  drop = 0;
+  maxDelayMs = 0;
+  /** a suspended (backgrounded) tab neither sends nor receives */
+  asleep = false;
+  constructor(private hub: Hub, private id: PlayerId, private rnd: () => number = Math.random) {}
   async connect() { this.hub.members.set(this.id, this); this.hub.presence(); }
   send(msg: NetMessage) {
+    if (this.asleep) return;
     const copy = structuredClone(msg);
-    for (const [id, m] of this.hub.members) if (id !== this.id) queueMicrotask(() => m.msgCbs.forEach((cb) => cb(copy)));
+    for (const [id, m] of this.hub.members) {
+      if (id === this.id) continue;
+      if (this.rnd() < Math.max(this.drop, m.drop)) continue;
+      const delay = Math.floor(this.rnd() * Math.max(this.maxDelayMs, m.maxDelayMs));
+      const deliver = () => { if (!m.asleep) m.msgCbs.forEach((cb) => cb(structuredClone(copy))); };
+      if (delay > 0) setTimeout(deliver, delay);
+      else queueMicrotask(deliver);
+    }
   }
   onMessage(cb: (m: NetMessage) => void) { this.msgCbs.push(cb); }
   onPeers(cb: (ids: PlayerId[]) => void) { this.peerCbs.push(cb); }
@@ -86,7 +99,7 @@ describe('GameClient', () => {
   });
 
   it('hands hosting to the next player when the host drops', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
     const hub = new Hub();
     const host = new GameClient(new MemoryTransport(hub, 'a'), 'R', 'a', 'A', true);
     await host.start();
@@ -98,6 +111,9 @@ describe('GameClient', () => {
     host.leave();
     await flush();
     vi.advanceTimersByTime(5000);
+    await flush();
+    expect(b.isHost).toBe(false); // a short silence is lag, not a lost host
+    vi.advanceTimersByTime(12000);
     await flush();
     expect(b.isHost).toBe(true);
     expect(b.getSnapshot().state!.players.find((p) => p.id === 'a')!.connected).toBe(false);
@@ -156,7 +172,7 @@ describe('GameClient', () => {
 
 describe('joining a backgrounded host', () => {
   it('keeps knocking until the host comes back', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
     const hub = new Hub();
     const host = new GameClient(new MemoryTransport(hub, 'h'), 'R', 'h', 'H', true);
     await host.start();
@@ -175,5 +191,97 @@ describe('joining a backgrounded host', () => {
     expect(guest.getSnapshot().state!.players.map((p) => p.id)).toEqual(['h', 'g']);
     host.leave();
     guest.leave();
+  });
+
+  describe('bad networks', () => {
+    /** deterministic random numbers so failures reproduce */
+    const seeded = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const run = async (ms: number) => { for (let t = 0; t < ms; t += 100) { vi.advanceTimersByTime(100); await flush(); } };
+    const same = (a: GameClient, b: GameClient) => {
+      const x = a.getSnapshot().state!; const y = b.getSnapshot().state!;
+      return x.version === y.version && x.hostId === y.hostId && JSON.stringify(x) === JSON.stringify(y);
+    };
+
+    async function room(rnd: () => number) {
+      const hub = new Hub();
+      const ta = new MemoryTransport(hub, 'a', rnd);
+      const tb = new MemoryTransport(hub, 'b', rnd);
+      const host = new GameClient(ta, 'R', 'a', 'A', true);
+      await host.start();
+      const guest = new GameClient(tb, 'R', 'b', 'B', false);
+      await guest.start();
+      await run(500);
+      host.dispatch({ type: 'START' });
+      await run(500);
+      return { hub, ta, tb, host, guest };
+    }
+
+    it('converges under lag and 30% message loss, and guest actions still land', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+      const { ta, tb, host, guest } = await room(seeded(7));
+      ta.drop = tb.drop = 0.3;
+      ta.maxDelayMs = tb.maxDelayMs = 900;
+      // play a stretch of turns: whoever's turn it is rolls, questions time out
+      let guestMoves = 0;
+      let lastMoveId = -1;
+      for (let i = 0; i < 150; i++) {
+        const mv = host.getSnapshot().state!.lastMove;
+        if (mv && mv.id !== lastMoveId) { lastMoveId = mv.id; if (mv.playerId === 'b') guestMoves++; }
+        const st = host.getSnapshot().state!;
+        if (st.phase === 'rolling') (st.currentPlayerId === 'b' ? guest : host).dispatch({ type: 'ROLL' });
+        if (st.phase === 'rent') (st.currentPlayerId === 'b' ? guest : host).dispatch({ type: 'PAY_RENT' });
+        if (st.phase === 'buy') (st.pendingBuy?.playerId === 'b' ? guest : host).dispatch({ type: 'PASS' });
+        await run(3000);
+      }
+      expect(guestMoves).toBeGreaterThan(3); // the guest's rolls got through
+      ta.drop = tb.drop = 0;
+      await run(6000);
+      expect(same(host, guest)).toBe(true);
+      expect(guest.isHost).toBe(false);
+      host.leave(); guest.leave();
+    });
+
+    it('does not take over from a host whose presence flickers while it keeps beating', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+      const { ta, host, guest } = await room(seeded(3));
+      ta.peersChanged(['a']); // host loses sight of nobody, but the guest sees the host vanish
+      (guest as unknown as { onPeers(ids: string[]): void }).onPeers(['b']);
+      await run(60000);
+      expect(guest.isHost).toBe(false);
+      expect(host.isHost).toBe(true);
+      host.leave(); guest.leave();
+    });
+
+    it('a host that was asleep comes back, sees the new host and steps down', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+      const { hub, ta, host, guest } = await room(seeded(5));
+      ta.asleep = true; // iPhone host switched apps
+      hub.members.delete('a'); hub.presence();
+      await run(20000);
+      expect(guest.isHost).toBe(true);
+      guest.dispatch({ type: 'ROLL' }); // the game moves on without the old host
+      await run(1000);
+      // the old host wakes up with its stale state, still believing it hosts
+      ta.asleep = false;
+      hub.members.set('a', ta); hub.presence();
+      (host as unknown as { onVisible(): void }).onVisible();
+      await run(5000);
+      expect(host.isHost).toBe(false);
+      expect(guest.isHost).toBe(true);
+      expect(same(host, guest)).toBe(true);
+      host.leave(); guest.leave();
+    });
+
+    it('never auto-rolls a connected player, however long they take', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+      const { host, guest } = await room(seeded(9));
+      const before = host.getSnapshot().state!;
+      await run(5 * 60000);
+      const after = host.getSnapshot().state!;
+      expect(after.phase).toBe('rolling');
+      expect(after.currentPlayerId).toBe(before.currentPlayerId);
+      expect(after.lastMove).toBeNull();
+      host.leave(); guest.leave();
+    });
   });
 });
