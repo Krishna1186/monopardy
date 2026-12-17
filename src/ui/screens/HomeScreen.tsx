@@ -6,6 +6,12 @@ import { Brain } from '../components/Brain';
 import './screens.css';
 
 const COLORS: PlayerColor[] = ['coral', 'sky', 'sun', 'lilac'];
+const LOOKS: Record<string, string>[] = [
+  { hat: 'crown', pattern: 'dots' },
+  { accessory: 'shades', hat: 'cap' },
+  { hat: 'party', pattern: 'stripes' },
+  { hat: 'propeller', accessory: 'glasses', pattern: 'stars' },
+];
 
 export function HomeScreen({ api }: { api: GameApi }) {
   // A shared link (?room=CODE) opens straight into the join tab with the code filled in.
@@ -38,7 +44,7 @@ export function HomeScreen({ api }: { api: GameApi }) {
                 y: { delay: 0.6 + i * 0.18, duration: 1.6, repeat: Infinity, ease: 'easeInOut' },
               }}
             >
-              <Brain color={c} size={58} mood={i === 1 ? 'happy' : i === 3 ? 'think' : 'idle'} />
+              <Brain color={c} look={LOOKS[i]} size={58} mood={i === 1 ? 'happy' : i === 3 ? 'think' : 'idle'} />
             </motion.div>
           ))}
         </div>

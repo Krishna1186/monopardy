@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameApi, GameState, Player } from '../contract';
 import { Brain } from '../components/Brain';
 import { CellGlyph } from '../board/Board';
-import { DIFF_LABEL, PLAYER_COLORS } from '../theme';
+import { DIFF_LABEL, swatch } from '../theme';
 import { sfx } from '../lib/sfx';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -168,7 +168,7 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
             <motion.div key="rev" className={`verdict ${rev.correct ? 'ok' : 'no'}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               {rev.byPlayerId ? (
                 <>
-                  <Brain color={byId(rev.byPlayerId)!.color} size={30} mood={rev.correct ? 'happy' : 'worried'} blink={false} />
+                  <Brain color={byId(rev.byPlayerId)!.color} look={byId(rev.byPlayerId)!.look} size={30} mood={rev.correct ? 'happy' : 'worried'} blink={false} />
                   {byId(rev.byPlayerId)!.name} {rev.correct ? 'got it right' : rev.chosenIndex == null ? 'ran out of time' : 'got it wrong'}
                 </>
               ) : (
@@ -177,7 +177,7 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
             </motion.div>
           ) : answering ? (
             <motion.div key={'a' + answering.id} className="who" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-              <Brain color={answering.color} size={30} mood="think" />
+              <Brain color={answering.color} look={answering.look} size={30} mood="think" />
               <span>
                 {canAnswer && !hotseat ? 'Your answer' : `${answering.name} is answering`}
               </span>
@@ -191,7 +191,7 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
                     <motion.button
                       key={p.id}
                       className="buzzer"
-                      style={{ ['--pc' as string]: PLAYER_COLORS[p.color].fill, ['--ps' as string]: PLAYER_COLORS[p.color].shade }}
+                      style={{ ['--pc' as string]: swatch(p.color).fill, ['--ps' as string]: swatch(p.color).shade }}
                       onClick={() => buzz(p)}
                       whileTap={{ scale: 0.9 }}
                       animate={{ scale: [1, 1.04, 1] }}

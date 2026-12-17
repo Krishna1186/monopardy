@@ -8,7 +8,7 @@ import {
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Group, Player, Tile } from '../contract';
 import { Brain } from '../components/Brain';
-import { PLAYER_COLORS } from '../theme';
+import { swatch } from '../theme';
 import { sfx } from '../lib/sfx';
 import {
   FOCUS_RZ,
@@ -125,7 +125,7 @@ export const Board = forwardRef<
           await Promise.all([
             animate(t.x, c.x + ox, { duration: d, ease: 'easeInOut' }),
             animate(t.y, c.y + oyy, { duration: d, ease: 'easeInOut' }),
-            animate(t.z, [0, 58, 0], { duration: d, ease: ['easeOut', 'easeIn'], times: [0, 0.45, 1] }),
+            animate(t.z, [0, 46, 0], { duration: d, ease: ['easeOut', 'easeIn'], times: [0, 0.45, 1] }),
           ]);
           animate(t.squash, [0.78, 1.08, 1], { duration: 0.22 });
           await new Promise((r) => setTimeout(r, 40));
@@ -207,7 +207,7 @@ export const Board = forwardRef<
                   width: TILE,
                   height: TILE,
                   ['--band' as string]: t.groupId ? groupColor(t.groupId) : 'transparent',
-                  ['--owner' as string]: owner ? PLAYER_COLORS[owner.color].fill : 'transparent',
+                  ['--owner' as string]: owner ? swatch(owner.color).fill : 'transparent',
                 }}
               >
                 <div className="tile-top">
@@ -228,6 +228,7 @@ export const Board = forwardRef<
               seat={i}
               active={p.id === currentPlayerId}
               billboard={billboard}
+              tilt={cam.rx}
               register={(ctl) => {
                 if (ctl) tokens.current.set(p.id, ctl);
                 else tokens.current.delete(p.id);
@@ -305,7 +306,7 @@ function OwnerMarker({
     { left: 22, top: 18 },
     { left: TILE - 18, top: 22 },
   ][side];
-  const c = PLAYER_COLORS[color];
+  const c = swatch(color);
   return (
     <div className="owner-anchor" style={{ ...pos, transform: `translateZ(${TILE_H}px)` }}>
       <motion.div className="billboard" style={{ transform: billboard }}>
@@ -335,12 +336,14 @@ function Token({
   seat,
   active,
   billboard,
+  tilt,
   register,
 }: {
   player: Player;
   seat: number;
   active: boolean;
   billboard: MotionValue<string>;
+  tilt: MotionValue<number>;
   register: (ctl: TokenCtl | null) => void;
 }) {
   const c0 = centerOf(player.position);
@@ -357,6 +360,8 @@ function Token({
   );
   const scaleY = useTransform(squash, (v) => v);
   const scaleX = useTransform(squash, (v) => 2 - v);
+  // standing on the tile in isometric view; centred on it once the camera looks straight down
+  const spriteY = useTransform(tilt, (rx) => (1 - Math.min(1, rx / ISO.rx)) * 34);
 
   useLayoutEffect(() => {
     register({ x, y, z, squash });
@@ -369,13 +374,13 @@ function Token({
     <>
       <motion.div
         className={`token-shadow${active ? ' is-active' : ''}`}
-        style={{ transform: shadowPos, ['--pc' as string]: PLAYER_COLORS[player.color].fill }}
+        style={{ transform: shadowPos, ['--pc' as string]: swatch(player.color).fill }}
       />
       <motion.div className={`token${active ? ' is-active' : ''}${player.eliminated ? ' is-out' : ''}`} style={{ transform: pos }}>
         <motion.div className="billboard" style={{ transform: billboard }}>
-          <motion.div className="token-sprite" style={{ scaleY, scaleX, originY: 1 }}>
+          <motion.div className="token-sprite" style={{ scaleY, scaleX, originY: 1, y: spriteY }}>
             <div className="token-bob">
-              <Brain color={player.color} size={62} mood={mood} />
+              <Brain color={player.color} look={player.look} size={62} mood={mood} />
             </div>
           </motion.div>
         </motion.div>

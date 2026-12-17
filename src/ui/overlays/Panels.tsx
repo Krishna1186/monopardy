@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import type { Difficulty, GameApi, GameState, Player, Tile } from '../contract';
 import { Brain } from '../components/Brain';
 import { CellGlyph } from '../board/Board';
-import { DIFF_LABEL, PLAYER_COLORS } from '../theme';
+import { DIFF_LABEL, swatch } from '../theme';
 
 const pop = {
   initial: { opacity: 0, y: 60, scale: 0.9, rotateX: -40 },
@@ -36,7 +36,7 @@ function Deed({ tile, groupName, color, children, compact }: { tile: Tile; group
 const Waiting = ({ p, text }: { p?: Player; text: string }) =>
   p ? (
     <div className="who center">
-      <Brain color={p.color} size={30} mood="think" />
+      <Brain color={p.color} look={p.look} size={30} mood="think" />
       <span>{text}</span>
     </div>
   ) : null;
@@ -77,7 +77,7 @@ export function RentPanel({ state, api, tile, groupName, color }: { state: GameS
   return (
     <motion.div className="sheet" {...pop}>
       <div className="sheet-kicker">
-        <Brain color={owner.color} size={26} mood="happy" blink={false} /> Owned by {owner.name}
+        <Brain color={owner.color} look={owner.look} size={26} mood="happy" blink={false} /> Owned by {owner.name}
       </div>
       <Deed tile={tile} groupName={groupName} color={color} compact>
         <div className="rent-due">
@@ -170,7 +170,7 @@ export function FaceoffBanner({ state }: { state: GameState }) {
   return (
     <motion.div className="versus" initial={{ opacity: 0, y: -30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
       <motion.div className={`vs-side${won === a.id ? ' win' : won ? ' lose' : ''}`} initial={{ x: -120 }} animate={{ x: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 16 }}>
-        <Brain color={a.color} size={54} mood={won === a.id ? 'happy' : won ? 'worried' : 'think'} />
+        <Brain color={a.color} look={a.look} size={54} mood={won === a.id ? 'happy' : won ? 'worried' : 'think'} />
         <span>{a.name}</span>
         <small>Challenger</small>
       </motion.div>
@@ -178,7 +178,7 @@ export function FaceoffBanner({ state }: { state: GameState }) {
         VS
       </motion.div>
       <motion.div className={`vs-side${won === b.id ? ' win' : won ? ' lose' : ''}`} initial={{ x: 120 }} animate={{ x: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 16 }}>
-        <Brain color={b.color} size={54} mood={won === b.id ? 'happy' : won ? 'worried' : 'think'} />
+        <Brain color={b.color} look={b.look} size={54} mood={won === b.id ? 'happy' : won ? 'worried' : 'think'} />
         <span>{b.name}</span>
         <small>Owner</small>
       </motion.div>
@@ -187,7 +187,7 @@ export function FaceoffBanner({ state }: { state: GameState }) {
 }
 
 export function TurnBanner({ player, mine }: { player: Player; mine: boolean }) {
-  const c = PLAYER_COLORS[player.color];
+  const c = swatch(player.color);
   return (
     <motion.div
       className="turn-banner"
@@ -196,7 +196,7 @@ export function TurnBanner({ player, mine }: { player: Player; mine: boolean }) 
       animate={{ x: ['-120vw', '0vw', '0vw', '120vw'], skewX: [-12, 0, 0, 12] }}
       transition={{ duration: 1.9, times: [0, 0.22, 0.78, 1], ease: 'easeInOut' }}
     >
-      <Brain color={player.color} size={56} mood="happy" />
+      <Brain color={player.color} look={player.look} size={56} mood="happy" />
       <span>{mine ? 'Your turn' : `${player.name}'s turn`}</span>
     </motion.div>
   );
@@ -226,7 +226,7 @@ export function GameOver({ state, onLeave }: { state: GameState; onLeave: () => 
               <Crown />
             </motion.div>
             <motion.div animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 1.2 }}>
-              <Brain color={w.color} size={120} mood="happy" />
+              <Brain color={w.color} look={w.look} size={120} mood="happy" />
             </motion.div>
             <h2>{w.name} wins</h2>
             <p className="hint">The last brain standing.</p>
@@ -235,7 +235,7 @@ export function GameOver({ state, onLeave }: { state: GameState; onLeave: () => 
         <ol className="standings">
           {ranked.map((p) => (
             <li key={p.id}>
-              <Brain color={p.color} size={26} mood={p.eliminated ? 'dead' : 'idle'} blink={false} />
+              <Brain color={p.color} look={p.look} size={26} mood={p.eliminated ? 'dead' : 'idle'} blink={false} />
               <span>{p.name}</span>
               <b>{p.eliminated ? 'Braindead' : p.brainCells.toLocaleString('en-IN')}</b>
             </li>

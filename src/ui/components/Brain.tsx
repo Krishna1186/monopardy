@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { PlayerColor } from '../contract';
-import { PLAYER_COLORS } from '../theme';
+import { swatch } from '../theme';
+import { Accessory, Hat, patternDef } from './cosmetics';
 
 export type BrainMood = 'idle' | 'happy' | 'worried' | 'dead' | 'think';
 
@@ -22,19 +23,25 @@ export function Brain({
   mood = 'idle',
   className,
   blink = true,
+  look,
 }: {
   color: PlayerColor;
+  look?: Record<string, string> | null;
   size?: number;
   mood?: BrainMood;
   className?: string;
   blink?: boolean;
 }) {
-  const c = PLAYER_COLORS[color];
+  const c = swatch(color);
   const uid = useId().replace(/:/g, '');
   const fill = mood === 'dead' ? '#b9b3a3' : c.fill;
   const shade = mood === 'dead' ? '#8d8676' : c.shade;
   const light = mood === 'dead' ? '#d8d3c4' : c.light;
   const ink = '#1d2a22';
+  const dead = mood === 'dead';
+  const pattern = !dead && look?.pattern && look.pattern !== 'none' ? look.pattern : null;
+  const hat = look?.hat && look.hat !== 'none' ? look.hat : null;
+  const acc = !dead && look?.accessory && look.accessory !== 'none' ? look.accessory : null;
   return (
     <svg
       viewBox="0 0 100 96"
@@ -50,6 +57,12 @@ export function Brain({
           <stop offset="55%" stopColor={fill} />
           <stop offset="100%" stopColor={shade} />
         </radialGradient>
+        <clipPath id={`c${uid}`}>
+          {LOBES.map(([x, y, r], i) => (
+            <circle key={i} cx={x} cy={y} r={r} />
+          ))}
+        </clipPath>
+        {pattern && patternDef(pattern, `p${uid}`, c)}
       </defs>
       {/* feet */}
       <ellipse cx="38" cy="83" rx="9" ry="5.5" fill={shade} stroke={ink} strokeWidth="3" />
@@ -65,6 +78,7 @@ export function Brain({
           <circle key={i} cx={x} cy={y} r={r} />
         ))}
       </g>
+      {pattern && <rect x="0" y="0" width="100" height="96" fill={`url(#p${uid})`} clipPath={`url(#c${uid})`} />}
       {/* folds */}
       <g fill="none" stroke={shade} strokeWidth="2.6" strokeLinecap="round" opacity="0.9">
         <path d="M50 10 C 46 18, 54 24, 50 32 S 47 40, 50 44" />
@@ -104,6 +118,8 @@ export function Brain({
           )}
         </g>
       )}
+      {acc && <Accessory id={acc} c={c} />}
+      {hat && <Hat id={hat} />}
     </svg>
   );
 }
