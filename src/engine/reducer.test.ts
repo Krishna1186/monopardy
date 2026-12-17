@@ -122,16 +122,20 @@ describe('buying via gatekeeper trivia', () => {
     expect(cash(s, 'p0')).toBe(S - 220);
     expect(s.currentPlayerId).toBe('p1');
   });
-  it('a wrong answer opens the buzzer to others, with the wrong option struck', () => {
+  it('a wrong answer opens the buzzer to others without revealing the pick, with 12 s to read and 3 s to answer', () => {
     let s = landOn(game(), 1);
     const bad = wrong(s);
     s = run(s, { type: 'ANSWER', choice: bad }, 'p0');
     expect(s.phase).toBe('buzzer');
     expect(s.buzzerEligible.sort()).toEqual(['p1', 'p2']);
-    expect(s.activeQuestion!.question.struckOptions).toEqual([bad]);
+    expect(s.activeQuestion!.question.struckOptions).toEqual([]);
+    expect(s.activeQuestion!.misses).toEqual([{ playerId: 'p0', timedOut: false }]);
+    expect(JSON.stringify(s.activeQuestion)).not.toContain(`"chosenIndex":${bad}`);
+    expect(s.phaseDeadline).toBe(now + 12000);
     expect(reduce(s, { type: 'BUZZ' }, 'p0', now).error).toBeTruthy();
     s = run(s, { type: 'BUZZ' }, 'p2');
     expect(s.activeQuestion!.answeringPlayerId).toBe('p2');
+    expect(s.phaseDeadline).toBe(now + 3000);
     s = run(s, { type: 'ANSWER', choice: right(s) }, 'p2');
     s = tick(s);
     expect(s.pendingBuy!.playerId).toBe('p2');
@@ -412,5 +416,29 @@ describe('trading', () => {
     s = run(s, { type: 'SET_HOST', playerId: 'p1' }, null);
     expect(s.hostTerm).toBe(1);
     expect(s.phaseDeadline).toBeGreaterThanOrEqual(now + 8000);
+  });
+});
+
+describe('taunts and face-off timing', () => {
+  it('any player can taunt in any phase, once every 4 s', () => {
+    let s = createGame('T', 1);
+    s = run(s, { type: 'JOIN', name: 'A' }, 'p0');
+    s = run(s, { type: 'TAUNT', taunt: 'gg' }, 'p0'); // lobby
+    expect(s.players[0].taunt).toMatchObject({ id: 'gg', seq: 1 });
+    expect(reduce(s, { type: 'TAUNT', taunt: 'ez' }, 'p0', now + 1000).error).toBe('Slow down');
+    expect(reduce(s, { type: 'TAUNT', taunt: '<b>' }, 'p0', now + 5000).error).toBe('Unknown taunt');
+    expect(reduce(s, { type: 'TAUNT', taunt: 'gg' }, 'nobody', now + 5000).error).toBeTruthy();
+    now += 4000;
+    const logBefore = s.log.length;
+    s = run(s, { type: 'TAUNT', taunt: 'gg' }, 'p0');
+    expect(s.log.length).toBe(logBefore); // taunts are not logged
+    expect(s.players[0].taunt).toMatchObject({ id: 'gg', seq: 2 }); // a repeat re-animates
+  });
+  it('a face-off gives 30 s to read and buzz, then 3 s to answer', () => {
+    let s = landOn(own(game(), 'p1', 12), 12);
+    s = run(s, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
+    expect(s.phaseDeadline).toBe(now + 30000);
+    s = run(s, { type: 'BUZZ' }, 'p1');
+    expect(s.phaseDeadline).toBe(now + 3000);
   });
 });

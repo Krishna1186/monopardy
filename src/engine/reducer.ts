@@ -175,6 +175,15 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
     }
     case 'START': return start(ctx, senderId);
     case 'CUSTOMIZE': return customize(ctx, senderId, action.color, action.look);
+    case 'TAUNT': {
+      const p = getPlayer(s, senderId);
+      if (!p) reject('Join the room first');
+      const id = typeof action.taunt === 'string' ? action.taunt : '';
+      if (!/^[a-z0-9_-]{1,16}$/.test(id)) reject('Unknown taunt');
+      if (p!.taunt && ctx.now - p!.taunt.at < TIMING.tauntCooldownMs) reject('Slow down');
+      p!.taunt = { id, seq: (p!.taunt?.seq ?? 0) + 1, at: ctx.now };
+      return true;
+    }
     case 'PROPOSE_TRADE': return proposeTrade(ctx, senderId, action.kind, action.toId, action.terms);
     case 'ACCEPT_TRADE': return acceptTrade(ctx, senderId);
     case 'REJECT_TRADE': return rejectTrade(ctx, senderId);
@@ -590,7 +599,8 @@ function resolveAnswer(ctx: Ctx, playerId: PlayerId, choice: number) {
 
   // Wrong or timed out.
   aq.triedPlayerIds.push(playerId);
-  if (choice >= 0 && !aq.question.struckOptions.includes(choice)) aq.question.struckOptions.push(choice);
+  // Record the miss but not the option, so nobody buzzing next sees what was picked.
+  (aq.misses ??= []).push({ playerId, timedOut: choice < 0 });
   const passOn = aq.context.kind === 'gatekeeper' || (aq.context.kind === 'chance' && aq.context.allPlay);
   if (passOn && openBuzzer(ctx, alivePlayers(s).map((p) => p.id))) return;
 
@@ -936,7 +946,11 @@ function endTrade(ctx: Ctx, accepted: boolean, message: string) {
 
 function tick(ctx: Ctx): boolean {
   const { s } = ctx;
-  if (s.phaseDeadline === null || ctx.now < s.phaseDeadline) return false;
+  if (s.phaseDeadline === null) return false;
+  // Answers travel over the network: an answer sent as the timer hits zero on the
+  // player's screen still counts if it reaches the host within this grace.
+  const answering = (s.phase === 'question' || s.phase === 'faceoff') && !!s.activeQuestion?.answeringPlayerId;
+  if (ctx.now < s.phaseDeadline + (answering ? TIMING.answerGraceMs : 0)) return false;
   switch (s.phase) {
     case 'rolling': roll(ctx); return true;
     case 'moving': land(ctx); return true;

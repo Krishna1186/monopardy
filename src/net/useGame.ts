@@ -36,6 +36,8 @@ export interface GameApi {
   addLocalPlayer: (name: string) => void;
   /** ms left until a deadline in state (uses the host clock) */
   msUntil: (deadline: number | null) => number;
+  /** host clock minus this device's clock (add to Date.now() to compare with deadlines) */
+  clockOffset: number;
 }
 
 /** Room code from a shared link (?room=CODE), or '' if none. */
@@ -189,5 +191,7 @@ export function useGame(): GameApi {
     leave,
     addLocalPlayer,
     msUntil,
+    /** host clock minus this device's clock */
+    clockOffset: snap.clockOffset,
   };
 }

@@ -201,6 +201,19 @@ export class GameClient {
     this.checkHost();
   }
 
+  /**
+   * host clock minus ours. Each sample is low by the message's travel time, so
+   * keep the largest of the recent samples (the fastest message) and drop old
+   * ones in case either clock drifts.
+   */
+  private clockSamples: { v: number; at: number }[] = [];
+  private noteClock(sentAt: number) {
+    const now = Date.now();
+    this.clockSamples.push({ v: sentAt - now, at: now });
+    this.clockSamples = this.clockSamples.filter((x) => now - x.at < 30000).slice(-20);
+    this.clockOffset = Math.max(...this.clockSamples.map((x) => x.v));
+  }
+
   /** Ask the host for the full state, at most once a second unless forced. */
   private hello(force = false) {
     const now = Date.now();
@@ -275,7 +288,10 @@ export class GameClient {
       case 'beat': {
         if (m.from === this.myId) return;
         const cur = this.state;
-        if (cur && m.from === cur.hostId) this.lastHostMsg = Date.now();
+        if (cur && m.from === cur.hostId) {
+          this.lastHostMsg = Date.now();
+          this.noteClock(m.sentAt);
+        }
         const term = cur?.hostTerm ?? 0;
         // We are behind (missed a state) or someone else now hosts a newer term: fetch it.
         if (!cur || m.term > term || (m.term === term && m.version > cur.version && m.from === cur.hostId)) this.hello();
@@ -291,10 +307,11 @@ export class GameClient {
         // and on seeing a newer term it steps down.
         if (!isNewer(incoming, cur)) return;
         const wasHost = this.isHost;
+        if (cur && incoming.hostId !== cur.hostId) this.clockSamples = []; // new host, new clock
         this.state = incoming;
         if (incoming.hostId !== this.myId) this.lastHostMsg = Date.now();
         if (wasHost && !this.isHost) this.handled.clear();
-        this.clockOffset = m.sentAt - Date.now();
+        this.noteClock(m.sentAt);
         this.notice = null;
         if (this.joinTimer && incoming.players.some((p) => p.id === this.myId)) {
           clearInterval(this.joinTimer);

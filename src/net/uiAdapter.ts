@@ -10,7 +10,10 @@ import { useMemo } from 'react';
  * activeQuestion from the start; the UI instead shows a reveal on the card of
  * the phase it belongs to and expects no question during the chance intro.
  */
-export function toUiState(s: GameState): Ui.GameState {
+export function toUiState(s: GameState, clockOffset = 0): Ui.GameState {
+  // Deadlines are on the host's clock. Shift them onto this device's clock so
+  // every screen counts down to the same moment (UI timers use Date.now()).
+  const local = (t: number) => t - clockOffset;
   const aq = s.activeQuestion;
   const ctx = aq?.context.kind;
 
@@ -27,9 +30,10 @@ export function toUiState(s: GameState): Ui.GameState {
     difficulty: aq.question.difficulty,
     value: aq.value,
     topic: aq.question.topic,
-    deadline: aq.deadline,
+    deadline: local(aq.deadline),
     answeringPlayerId: aq.answeringPlayerId,
-    struck: aq.question.struckOptions,
+    struck: [],
+    misses: aq.misses ?? [],
     revealed: aq.revealed,
   } : null;
 
@@ -40,6 +44,7 @@ export function toUiState(s: GameState): Ui.GameState {
     players: s.players.map((p) => ({
       id: p.id, name: p.name, color: p.color as Ui.PlayerColor, look: p.look, position: p.position,
       brainCells: p.brainCells, eliminated: p.eliminated, isHost: p.isHost,
+      taunt: p.taunt ? { id: p.taunt.id, seq: p.taunt.seq } : null,
     })),
     currentPlayerId: s.currentPlayerId,
     tiles: s.tiles.map((t) => ({
@@ -65,9 +70,9 @@ export function toUiState(s: GameState): Ui.GameState {
       difficulty: s.faceoff.difficulty, winnerId: s.faceoff.winnerId,
     } : null,
     chance: s.chance,
-    trade: s.trade ? { ...s.trade, maxCounters: ECONOMY.maxTradeCounters } : null,
+    trade: s.trade ? { ...s.trade, deadline: local(s.trade.deadline), maxCounters: ECONOMY.maxTradeCounters } : null,
     lastTradeResult: s.lastTradeResult,
-    rollDeadline: s.phase === 'rolling' ? s.phaseDeadline : null,
+    rollDeadline: s.phase === 'rolling' && s.phaseDeadline !== null ? local(s.phaseDeadline) : null,
     tradesLeft: Math.max(0, ECONOMY.maxTradesPerTurn - s.internal.tradesThisTurn),
     winnerId: s.winnerId,
     log: s.log.map((l) => ({ id: l.id, at: l.at, text: l.text, playerId: l.playerId, tone: l.tone })),
@@ -77,7 +82,7 @@ export function toUiState(s: GameState): Ui.GameState {
 /** useGame() in the UI's GameApi shape. src/ui/game.ts re-exports this. */
 export function useUiGame(): Ui.GameApi {
   const api = useGame();
-  const uiState = useMemo(() => (api.state ? toUiState(api.state) : null), [api.state]);
+  const uiState = useMemo(() => (api.state ? toUiState(api.state, api.clockOffset) : null), [api.state, api.clockOffset]);
   return {
     state: uiState,
     myId: api.myId,

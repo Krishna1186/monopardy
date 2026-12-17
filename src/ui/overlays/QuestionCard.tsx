@@ -66,22 +66,26 @@ export function QuestionCard({ state, api, groupColor, title, subtitle }: {
   const struck = q.struck ?? [];
   // Only the player answering sees the question; everyone else waits until
   // the buzzers open or the answer is revealed.
-  const hidden = !!answering && !api.localIds.includes(answering.id) && !q.revealed;
+  // A solo chance question is shown to everyone (read only); only the lander answers.
+  const hidden = !!answering && !api.localIds.includes(answering.id) && !q.revealed && state.phase !== 'chance';
 
   // Stamp feedback. The engine passes a miss straight on to the buzzers with no
-  // reveal beat, so a miss is detected here: the answerer cleared and a new option
-  // struck out (or none struck: time ran out).
+  // reveal beat, so a miss is detected here: the answerer cleared and a new entry
+  // in misses says whether they answered wrong or ran out of time. The option
+  // they picked is never shown.
   const [stamp, setStamp] = useState<Stamp | null>(null);
-  const prev = useRef({ answerer: q.answeringPlayerId, struck: struck.length, qid: q.id });
+  const misses = q.misses ?? [];
+  const prev = useRef({ answerer: q.answeringPlayerId, misses: misses.length, qid: q.id });
   useEffect(() => {
     const was = prev.current;
-    prev.current = { answerer: q.answeringPlayerId, struck: struck.length, qid: q.id };
+    prev.current = { answerer: q.answeringPlayerId, misses: misses.length, qid: q.id };
     if (was.qid !== q.id || !was.answerer || q.answeringPlayerId || q.revealed) return;
     const who = byId(was.answerer)?.name ?? 'They';
-    show(struck.length > was.struck ? { kind: 'wrong', text: 'Wrong', sub: `${who} missed it` } : { kind: 'timeout', text: "Time's up", sub: `${who} ran out of time` });
+    const last = misses.length > was.misses ? misses[misses.length - 1] : null;
+    show(last && !last.timedOut ? { kind: 'wrong', text: 'Wrong', sub: `${who} missed it` } : { kind: 'timeout', text: "Time's up", sub: `${who} ran out of time` });
     sfx.wrong();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q.answeringPlayerId, struck.length, q.id, q.revealed]);
+  }, [q.answeringPlayerId, misses.length, q.id, q.revealed]);
   const stampTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = (st: Omit<Stamp, 'key'>) => {
     if (stampTimer.current) clearTimeout(stampTimer.current);

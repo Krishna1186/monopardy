@@ -52,15 +52,17 @@ export const TIMING = {
   hopMs: 380, // one tile hop
   landingZoomMs: 1100, // camera zoom to the landing tile before the card appears
   questionMs: { easy: 20000, medium: 22000, hard: 25000 } as Record<Difficulty, number>,
-  buzzerWindowMs: 8000,
-  faceoffBuzzMs: 10000, // challenger and owner race to buzz
-  buzzAnswerMs: 12000,
+  buzzerWindowMs: 12000, // buzzers open: time to read the question and buzz
+  faceoffBuzzMs: 30000, // face-off: challenger and owner read and race to buzz
+  buzzAnswerMs: 3000, // after buzzing: time to pick an answer
   buyDecisionMs: 15000,
   rentDecisionMs: 15000,
   chanceIntroMs: 5000,
   revealMs: 3200,
   tradeComposeMs: 60000, // roll timer while the current player builds an offer
   tradeResponseMs: 45000, // each side gets this long to answer an offer or counter
+  answerGraceMs: 700, // network allowance after an answer timer runs out
+  tauntCooldownMs: 4000, // one taunt per player per this long
   tickMs: 250,
 } as const;
 

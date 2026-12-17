@@ -80,7 +80,7 @@ traded tile's owner-win counter.
 - **rent**: `rentQuote` holds base, group bonus, streak bonus, Brain Fever bonus
   (from `state.lap`, the leader's lap; each player has `laps` completed),
   the total, and what each face-off difficulty costs if won or lost.
-- **faceoff**: challenger and owner race to `BUZZ`; the first buzzer answers.
+- **faceoff**: challenger and owner have 30 s to read and race to `BUZZ`; the first buzzer answers within 3 s.
   Each difficulty saves part of the rent (`challenge[d].saved`: 25/50/100 %).
   Challenger right pays `ifWin` (rent minus saved). Challenger wrong, or owner
   right, pays `ifLose` (rent plus saved). Owner buzzes and misses: the challenger
@@ -115,4 +115,17 @@ docs/QUESTIONS.md.
 - A guest takes over hosting only when the host has sent nothing, not even a
   heartbeat, for 15 s and is gone from presence (or 45 s if presence still lists
   it). The hand-over gives running timers 8 s of grace.
+
+## Timers and taunts
+
+- Gatekeeper and solo chance questions: 20 / 22 / 25 s by difficulty. Buzzer
+  rounds (after a miss, ALL PLAY chance): 12 s to read and buzz, then 3 s to
+  answer. Face-offs: 30 s to read and buzz, then 3 s. The host allows 0.7 s of
+  network grace after an answer timer runs out.
+- A miss is recorded in `activeQuestion.misses` as `{playerId, timedOut}`; the
+  option picked is never sent, so buzzers can't see it.
+- The UI adapter shifts every deadline onto the device's own clock using the
+  host clock offset (best of the last 30 s of samples), so timers match on every screen.
+- `TAUNT {taunt}`: any player, any phase, ids `[a-z0-9_-]{1,16}`, one per 4 s per
+  player ("Slow down"). Sets `player.taunt = {id, seq, at}`; seq goes up each time.
 
