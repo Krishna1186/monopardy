@@ -35,6 +35,8 @@ export interface Player {
   eliminated: boolean;
   isHost?: boolean;
   ready?: boolean;
+  /** last emoji taunt; show it when seq changes (see TAUNT) */
+  taunt?: { id: string; seq: number } | null;
 }
 
 export type TileKind = 'start' | 'property' | 'chance' | 'corner';
@@ -73,8 +75,10 @@ export interface Question {
   /** epoch ms when answering closes */
   deadline: number;
   answeringPlayerId: string | null;
-  /** options already answered wrongly (greyed out for the next buzzer) */
+  /** always empty now: buzzer rounds must not show what was picked */
   struck?: number[];
+  /** each miss so far (who, and whether they ran out of time), without the option */
+  misses?: { playerId: string; timedOut: boolean }[];
   revealed?: {
     correctIndex: number;
     chosenIndex: number | null;
@@ -177,6 +181,8 @@ export type Action =
   | { type: 'CANCEL_TRADE' }
   /** opening the trade composer: gives the current player more time before the auto-roll */
   | { type: 'PLAN_TRADE' }
+  /** emoji taunt, any phase; the host rejects one within 4 s of the last ("Slow down") */
+  | { type: 'TAUNT'; taunt: string; playerId?: string }
   | { type: 'CUSTOMIZE'; color?: string; look?: Record<string, string>; playerId?: string };
 
 export interface Room {

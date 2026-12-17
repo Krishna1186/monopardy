@@ -39,6 +39,8 @@ export interface Player {
   connected: boolean;
   joinedAt: number;
   laps: number; // times this player has crossed Start
+  /** last emoji taunt; seq goes up on every taunt so a repeat re-animates */
+  taunt?: { id: string; seq: number; at: number } | null;
 }
 
 export type TileKind = 'start' | 'property' | 'chance';
@@ -88,6 +90,8 @@ export interface ActiveQuestion {
   value: number; // brain cells at stake: tile price, chance reward, or rent in a face-off
   answeringPlayerId: PlayerId | null; // null while the buzzer is open
   triedPlayerIds: PlayerId[]; // players who already answered wrong (locked out of the buzzer)
+  /** each miss so far, without the option picked (buzzer rounds must not show it) */
+  misses?: { playerId: PlayerId; timedOut: boolean }[];
   deadline: number; // epoch ms
   /** Set during the 'reveal' phase only. */
   revealed: {
@@ -279,6 +283,7 @@ export type Action =
   | { type: 'COUNTER_TRADE'; terms: TradeTerms }
   | { type: 'CANCEL_TRADE' } // proposer withdraws
   | { type: 'PLAN_TRADE' } // current player opened the trade composer: extends the roll timer once per offer
+  | { type: 'TAUNT'; taunt: string } // any player in the room, any phase; one every TAUNT_COOLDOWN_MS
   | { type: 'CONTINUE' } // current player skips the chance-card intro
   | { type: 'RESTART' };
 
