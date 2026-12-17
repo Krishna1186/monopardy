@@ -16,6 +16,7 @@ export type Phase =
   | 'rent'
   | 'faceoff'
   | 'chance'
+  | 'trade'
   | 'gameover';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -87,6 +88,29 @@ export interface RentQuote {
   groupBonus: boolean;
   streakBumps: number;
   total: number;
+  /** face-off outcomes per difficulty (see shared/types RentQuote) */
+  challenge?: Record<Difficulty, { saved: number; ifWin: number; ifLose: number; ownerMissPays: number }>;
+}
+
+export interface TradeTerms {
+  giveTiles: number[];
+  giveCash: number;
+  wantTiles: number[];
+  wantCash: number;
+}
+
+export interface Trade {
+  id: number;
+  kind: 'swap' | 'sell';
+  fromId: string;
+  toId: string | null;
+  terms: TradeTerms;
+  counters: number;
+  maxCounters: number;
+  lastBy: string;
+  awaitingId: string | null;
+  declinedBy: string[];
+  deadline: number;
 }
 
 export interface Faceoff {
@@ -127,6 +151,12 @@ export interface GameState {
   rentQuote: RentQuote | null;
   faceoff: Faceoff | null;
   chance: ChanceCard | null;
+  trade?: Trade | null;
+  /** epoch ms when the current player will be auto-rolled (phase 'rolling' only) */
+  rollDeadline?: number | null;
+  /** offers the current player can still make this turn */
+  tradesLeft?: number;
+  lastTradeResult?: { id: number; accepted: boolean; message: string } | null;
   winnerId: string | null;
   log: LogEntry[];
 }
@@ -140,6 +170,13 @@ export type Action =
   | { type: 'PAY_RENT' }
   | { type: 'CHALLENGE'; difficulty: Difficulty }
   | { type: 'CONTINUE' }
+  | { type: 'PROPOSE_TRADE'; kind: 'swap' | 'sell'; toId: string | null; terms: TradeTerms }
+  | { type: 'ACCEPT_TRADE'; playerId?: string }
+  | { type: 'REJECT_TRADE'; playerId?: string }
+  | { type: 'COUNTER_TRADE'; terms: TradeTerms; playerId?: string }
+  | { type: 'CANCEL_TRADE' }
+  /** opening the trade composer: gives the current player more time before the auto-roll */
+  | { type: 'PLAN_TRADE' }
   | { type: 'CUSTOMIZE'; color?: string; look?: Record<string, string>; playerId?: string };
 
 export interface Room {
@@ -166,4 +203,6 @@ export interface GameApi {
   leave: () => void;
   /** hot-seat/dev only */
   addLocalPlayer?: (name: string) => void;
+  /** last rejected action for this browser, e.g. "Not enough brain cells" */
+  notice?: string | null;
 }

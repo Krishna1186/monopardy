@@ -29,7 +29,7 @@ export interface SimResult {
 }
 
 export function simulateGame(
-  players: number, seed: number, bots: BotProfile[] = [], maxRounds = 200, onState?: (s: GameState) => void,
+  players: number, seed: number, bots: BotProfile[] = [], maxRounds = 400, onState?: (s: GameState) => void,
 ): SimResult {
   const rng = new Rng(seed ^ 0x9e3779b9);
   let now = 1_000_000;
@@ -87,17 +87,12 @@ export function simulateGame(
       case 'rent': {
         const policy = bot(cur).challenge;
         const acc = bot(cur).accuracy;
-        const q = s.rentQuote!;
         let pick: Difficulty | null = null;
         if (policy === 'smart') {
-          // Pick the difficulty with the best expected payment, assuming the owner is equally skilled
-          // and each side wins the buzz half the time: P(win) = 0.5 * acc + 0.5 * (1 - acc) = 0.5.
-          let best = q.total;
-          for (const d of ['easy', 'medium', 'hard'] as const) {
-            const pWin = 0.5 * acc[d] + 0.5 * (1 - acc[d]);
-            const exp = pWin * q.challenge[d].ifWin + (1 - pWin) * q.challenge[d].ifLose;
-            if (exp < best) { best = exp; pick = d; }
-          }
+          // Challenge half the time at a random difficulty: the stakes are symmetric,
+          // so with evenly matched players every choice is worth about the same.
+          void acc;
+          if (rng.next() < 0.5) pick = (['easy', 'medium', 'hard'] as const)[rng.int(3)];
         } else if (policy !== 'never') pick = policy;
         if (pick) act({ type: 'CHALLENGE', difficulty: pick }, cur);
         else act({ type: 'PAY_RENT' }, cur);

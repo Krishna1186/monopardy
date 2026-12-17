@@ -24,7 +24,7 @@ function Deed({ tile, groupName, color, children, compact }: { tile: Tile; group
         {!compact && (
           <>
             <div><span>Whole group owned</span><b>Rent x2</b></div>
-            <div><span>3 face-off wins in a row</span><b>Rent +10%</b></div>
+            <div><span>Every 3 face-offs the owner wins</span><b>Rent +10%</b></div>
           </>
         )}
       </div>
@@ -67,7 +67,9 @@ export function BuyPanel({ state, api, tile, groupName, color }: { state: GameSt
   );
 }
 
-const CUT: Record<Difficulty, number> = { easy: 2 / 3, medium: 1 / 3, hard: 0 };
+/** share of the rent each difficulty saves (fallback when the quote has no challenge table) */
+const STAKE: Record<Difficulty, number> = { easy: 0.25, medium: 0.5, hard: 1 };
+const r5 = (n: number) => Math.round(n / 5) * 5;
 
 export function RentPanel({ state, api, tile, groupName, color }: { state: GameState; api: GameApi; tile: Tile; groupName?: string; color: string }) {
   const payer = state.players.find((p) => p.id === state.currentPlayerId)!;
@@ -75,7 +77,7 @@ export function RentPanel({ state, api, tile, groupName, color }: { state: GameS
   const quote = state.rentQuote!;
   const mine = api.localIds.includes(payer.id);
   return (
-    <motion.div className="sheet" {...pop}>
+    <motion.div className="sheet rent-sheet" {...pop}>
       <div className="sheet-kicker">
         <Brain color={owner.color} look={owner.look} size={26} mood="happy" blink={false} /> Owned by {owner.name}
       </div>
@@ -84,7 +86,7 @@ export function RentPanel({ state, api, tile, groupName, color }: { state: GameS
           <div className="rent-lines">
             <span>Base rent {quote.base}</span>
             {quote.groupBonus && <span className="tag">Group owned x2</span>}
-            {quote.streakBumps > 0 && <span className="tag">Streak +{quote.streakBumps * 10}%</span>}
+            {quote.streakBumps > 0 && <span className="tag">Owner wins +{quote.streakBumps * 10}%</span>}
           </div>
           <div className="rent-total">
             <small>Rent due</small>
@@ -101,19 +103,26 @@ export function RentPanel({ state, api, tile, groupName, color }: { state: GameS
           </div>
           <div className="challenge">
             <div className="challenge-head">
-              Or challenge {owner.name} to a face-off. Win it to cut the rent. Lose it and you pay in full.
+              Or challenge {owner.name}. Right: you save. Wrong, or {owner.name} steals it: you pay extra. {owner.name} buzzes and misses: you pay nothing and get the saving.
             </div>
             <div className="challenge-row">
-              {(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => (
-                <button
-                  key={d}
-                  className={`diff diff-${d}`}
-                  onClick={() => api.dispatch({ type: 'CHALLENGE', difficulty: d })}
-                >
-                  <span className="diff-name">{DIFF_LABEL[d]}</span>
-                  <span className="diff-cut">{d === 'hard' ? 'Rent free' : `Pay ${Math.round((quote.total * CUT[d]) / 5) * 5}`}</span>
-                </button>
-              ))}
+              {(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => {
+                const saved = quote.challenge?.[d].saved ?? r5(quote.total * STAKE[d]);
+                const c = quote.challenge?.[d] ?? { saved, ifWin: quote.total - saved, ifLose: quote.total + saved, ownerMissPays: saved };
+                return (
+                  <button
+                    key={d}
+                    className={`diff diff-${d}`}
+                    onClick={() => api.dispatch({ type: 'CHALLENGE', difficulty: d })}
+                    aria-label={`${DIFF_LABEL[d]}: right pays ${c.ifWin}, miss pays ${c.ifLose}, owner miss pays you ${c.ownerMissPays}`}
+                  >
+                    <span className="diff-name">{DIFF_LABEL[d]}</span>
+                    <span className="diff-cut">{c.ifWin === 0 ? 'Rent free' : `Pay ${c.ifWin}`}</span>
+                    <span className="diff-risk">Miss: pay {c.ifLose}</span>
+                    <span className="diff-risk">Owner miss: +{c.ownerMissPays}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </>

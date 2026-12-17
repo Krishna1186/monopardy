@@ -1,6 +1,7 @@
 import type * as Ui from '../ui/contract';
 import type { GameState } from '../shared/types';
 import { useGame } from './useGame';
+import { ECONOMY } from '../engine/config';
 import { useMemo } from 'react';
 
 /**
@@ -57,12 +58,17 @@ export function toUiState(s: GameState): Ui.GameState {
       groupBonus: rq.groupBonus > 0,
       streakBumps: s.tiles[rq.tileIndex].rentBumps,
       total: rq.total,
+      challenge: rq.challenge,
     } : null,
     faceoff: s.faceoff ? {
       challengerId: s.faceoff.challengerId, ownerId: s.faceoff.ownerId,
       difficulty: s.faceoff.difficulty, winnerId: s.faceoff.winnerId,
     } : null,
     chance: s.chance,
+    trade: s.trade ? { ...s.trade, maxCounters: ECONOMY.maxTradeCounters } : null,
+    lastTradeResult: s.lastTradeResult,
+    rollDeadline: s.phase === 'rolling' ? s.phaseDeadline : null,
+    tradesLeft: Math.max(0, ECONOMY.maxTradesPerTurn - s.internal.tradesThisTurn),
     winnerId: s.winnerId,
     log: s.log.map((l) => ({ id: l.id, at: l.at, text: l.text, playerId: l.playerId, tone: l.tone })),
   };
@@ -78,6 +84,7 @@ export function useUiGame(): Ui.GameApi {
     isHost: api.isHost,
     room: { ...api.room, hint: api.room.status === 'connecting' ? api.notice ?? undefined : undefined },
     localIds: api.localIds,
+    notice: api.notice,
     dispatch: api.dispatch as (a: Ui.Action) => void,
     createRoom: api.createRoom,
     joinRoom: api.joinRoom,

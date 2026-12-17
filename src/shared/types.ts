@@ -18,6 +18,7 @@ export type Phase =
   | 'faceoff' // challenger and owner race to BUZZ; the first buzzer ANSWERs
   | 'chance' // chance card shown (intro beat), then becomes question/buzzer
   | 'reveal' // answer is shown for a beat, then the game moves on
+  | 'trade' // the current player has an open swap/sell offer (before rolling)
   | 'gameover';
 
 /** Colour id from the UI palette. New players get coral, sky, sun or lilac; CUSTOMIZE can pick any unique id. */
@@ -37,6 +38,7 @@ export interface Player {
   isHost: boolean;
   connected: boolean;
   joinedAt: number;
+  laps: number; // times this player has crossed Start
 }
 
 export type TileKind = 'start' | 'property' | 'chance';
@@ -52,7 +54,8 @@ export interface Tile {
   rentBumps: number; // how many +10% streak bumps have been applied
   rent: number; // current rent to show on the tile (0 when unowned), includes group, streak and Brain Fever
   ownerId: PlayerId | null;
-  streak: number; // owner face-off wins in a row on this tile (resets after the bonus is applied)
+  ownerCorrect: number; // face-off questions the owner has answered correctly on this tile since buying it
+  streak: number; // ownerCorrect % 3: progress towards the next +10% (for the pips on the tile)
   difficulty: Difficulty; // gatekeeper difficulty, set by price
 }
 
@@ -112,8 +115,12 @@ export interface RentQuote {
   streakBonus: number; // extra from the 10% streak increases
   inflationBonus: number; // extra from Brain Fever (late-game rent inflation)
   total: number;
-  /** What the challenger pays at each difficulty if they win / lose the face-off. */
-  challenge: Record<Difficulty, { ifWin: number; ifLose: number }>;
+  /**
+   * Face-off outcomes per difficulty. ifWin: challenger pays this after a win.
+   * ifLose: challenger pays this after a loss. ownerMissPays: what the owner
+   * pays the challenger if the owner buzzes and answers wrong; the challenger then pays no rent.
+   */
+  challenge: Record<Difficulty, { saved: number; ifWin: number; ifLose: number; ownerMissPays: number }>;
 }
 
 export interface Faceoff {
@@ -139,6 +146,33 @@ export interface PendingBuy {
   deadline: number;
 }
 
+/** What changes hands, always written from the proposer's side. */
+export interface TradeTerms {
+  giveTiles: number[]; // proposer -> other side
+  giveCash: number;
+  wantTiles: number[]; // other side -> proposer
+  wantCash: number;
+}
+
+export interface Trade {
+  id: number;
+  kind: 'swap' | 'sell';
+  fromId: PlayerId; // proposer (the current player)
+  toId: PlayerId | null; // other side; null = a sell offered to the whole table
+  terms: TradeTerms;
+  counters: number; // counter-offers made so far (max ECONOMY.maxTradeCounters)
+  lastBy: PlayerId; // who wrote the current terms
+  awaitingId: PlayerId | null; // who must answer; null = anyone at the table may accept
+  declinedBy: PlayerId[]; // table sells: who passed
+  deadline: number;
+}
+
+export interface TradeResult {
+  id: number;
+  accepted: boolean;
+  message: string;
+}
+
 export interface LastMove {
   playerId: PlayerId;
   from: number;
@@ -155,11 +189,14 @@ export type GameEvent =
   | { type: 'declined'; playerId: PlayerId; tileIndex: number }
   | { type: 'unclaimed'; tileIndex: number }
   | { type: 'rentPaid'; from: PlayerId; to: PlayerId; amount: number; tileIndex: number }
-  | { type: 'faceoffResult'; challengerId: PlayerId; ownerId: PlayerId; winnerId: PlayerId; difficulty: Difficulty; paid: number }
+  | { type: 'faceoffResult'; challengerId: PlayerId; ownerId: PlayerId; winnerId: PlayerId; difficulty: Difficulty; paid: number; refund: number }
   | { type: 'streakBonus'; tileIndex: number; multiplier: number }
   | { type: 'chanceWin'; playerId: PlayerId; amount: number }
   | { type: 'chanceMiss'; playerId: PlayerId | null }
   | { type: 'answer'; playerId: PlayerId; correct: boolean }
+  | { type: 'trade'; fromId: PlayerId; toId: PlayerId; terms: TradeTerms }
+  | { type: 'tradeOffer'; fromId: PlayerId; toId: PlayerId | null; kind: 'swap' | 'sell' }
+  | { type: 'tradeEnded'; fromId: PlayerId; reason: string }
   | { type: 'eliminated'; playerId: PlayerId }
   | { type: 'winner'; playerId: PlayerId }
   | { type: 'info'; text: string };
@@ -181,7 +218,8 @@ export interface GameState {
   players: Player[];
   turnOrder: PlayerId[];
   currentPlayerId: PlayerId | null;
-  round: number;
+  round: number; // table rotations (every live player has had a turn)
+  lap: number; // the lap the leading player is on: 1 + the most laps anyone has completed
   tiles: Tile[];
   groups: Group[];
   dice: number[] | null; // last roll (one die, see ECONOMY.diceCount)
@@ -194,6 +232,8 @@ export interface GameState {
   rentDeadline: number | null;
   faceoff: Faceoff | null;
   chance: ChanceCard | null; // set while a chance card is in play
+  trade: Trade | null; // set in the 'trade' phase
+  lastTradeResult: TradeResult | null; // outcome of the latest offer, cleared when the turn ends
   reveal: Reveal | null;
   phaseDeadline: number | null; // when the host auto-advances the current phase
   winnerId: PlayerId | null;
@@ -201,6 +241,10 @@ export interface GameState {
   /** Internal bookkeeping (still public, the bank ships with the client anyway). */
   internal: {
     rngState: number;
+    tradeSeq: number;
+    tradesThisTurn: number;
+    /** composer openings this turn that extended the roll timer */
+    tradePlans: number;
     usedQuestions: string[];
     next: NextStep | null; // what happens after 'reveal' / 'chance' / 'moving'
     logSeq: number;
@@ -228,6 +272,12 @@ export type Action =
   | { type: 'PAY_RENT' }
   | { type: 'CHALLENGE'; difficulty: Difficulty }
   | { type: 'CUSTOMIZE'; color?: string; look?: PlayerLook } // lobby only
+  | { type: 'PROPOSE_TRADE'; kind: 'swap' | 'sell'; toId: PlayerId | null; terms: TradeTerms }
+  | { type: 'ACCEPT_TRADE' }
+  | { type: 'REJECT_TRADE' }
+  | { type: 'COUNTER_TRADE'; terms: TradeTerms }
+  | { type: 'CANCEL_TRADE' } // proposer withdraws
+  | { type: 'PLAN_TRADE' } // current player opened the trade composer: extends the roll timer once per offer
   | { type: 'CONTINUE' } // current player skips the chance-card intro
   | { type: 'RESTART' };
 
