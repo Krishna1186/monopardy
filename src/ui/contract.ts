@@ -49,6 +49,8 @@ export interface Tile {
   short?: string;
   groupId?: string;
   price?: number;
+  /** rent before group, streak and Brain Fever bonuses */
+  baseRent?: number;
   rent?: number;
   ownerId?: string | null;
   /** consecutive face-offs the owner has won on this tile */
@@ -178,6 +180,7 @@ export type Action =
   | { type: 'ACCEPT_TRADE'; playerId?: string }
   | { type: 'REJECT_TRADE'; playerId?: string }
   | { type: 'COUNTER_TRADE'; terms: TradeTerms; playerId?: string }
+  | { type: 'TAUNT'; taunt: string; playerId?: string }
   | { type: 'CANCEL_TRADE' }
   /** opening the trade composer: gives the current player more time before the auto-roll */
   | { type: 'PLAN_TRADE' }

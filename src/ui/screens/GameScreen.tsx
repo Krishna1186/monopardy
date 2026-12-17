@@ -4,6 +4,8 @@ import type { GameApi, Phase } from '../contract';
 import { Board, type BoardHandle } from '../board/Board';
 import { Dice } from '../hud/Dice';
 import { PlayerPanel } from '../hud/PlayerPanel';
+import { PlayerSheet } from '../hud/PlayerSheet';
+import { TauntPicker } from '../hud/TauntPicker';
 import { QuestionCard } from '../overlays/QuestionCard';
 import { BuyPanel, ChanceIntro, FaceoffBanner, GameOver, RentPanel, TurnBanner } from '../overlays/Panels';
 import { TradeButton, TradeComposer, TradeOfferCard, TradeToast } from '../trade/TradePanels';
@@ -30,6 +32,8 @@ export function GameScreen({ api }: { api: GameApi }) {
   const [muted, setMuted] = useState(sfx.isMuted());
   const [showLog, setShowLog] = useState(false);
   const [wide, setWide] = useState(false);
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const sheetPlayer = state.players.find((p) => p.id === sheetId);
   const [composing, setComposing] = useState(false);
   const closeComposer = useCallback(() => setComposing(false), []);
   useEffect(() => {
@@ -178,7 +182,7 @@ export function GameScreen({ api }: { api: GameApi }) {
       </AnimatePresence>
 
       <div className="hud-tl">
-        <PlayerPanel state={state} myId={api.myId} hotseat={hotseat} />
+        <PlayerPanel state={state} myId={api.myId} hotseat={hotseat} onPick={setSheetId} />
       </div>
 
       <div className="hud-tr">
@@ -246,6 +250,20 @@ export function GameScreen({ api }: { api: GameApi }) {
 
       <AnimatePresence>
         {banner && current && state.phase === 'rolling' && <TurnBanner key={banner} player={current} mine={myTurn && !hotseat} />}
+      </AnimatePresence>
+
+      <TauntPicker api={api} />
+
+      <AnimatePresence>
+        {sheetPlayer && (
+          <PlayerSheet
+            key="sheet"
+            state={state}
+            player={sheetPlayer}
+            me={!hotseat && sheetPlayer.id === api.myId}
+            onClose={() => setSheetId(null)}
+          />
+        )}
       </AnimatePresence>
 
       {state.phase === 'gameover' && <GameOver state={state} onLeave={api.leave} />}

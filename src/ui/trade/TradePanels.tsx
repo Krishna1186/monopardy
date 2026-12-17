@@ -382,7 +382,7 @@ export function TradeOfferCard({ state: s, api }: { state: GameState; api: GameA
           </div>
         ) : responders.length > 0 ? (
           responders.map((id) => (
-            <div className="trade-btns" key={id}>
+            <div className={`trade-btns${multi ? ' multi' : ''}`} key={id}>
               {multi && <span className="trade-as">{byId(s, id)?.name}</span>}
               <button type="button" className="btn btn-ghost" onClick={() => act('REJECT_TRADE', id)}>
                 {t.toId ? 'Decline' : 'Pass'}
