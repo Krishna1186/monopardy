@@ -15,6 +15,14 @@ import '../overlays/overlays.css';
 
 const FOCUS_PHASES: Phase[] = ['question', 'buzzer', 'buy', 'rent', 'faceoff', 'chance'];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const nextFrames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+/** Where the overlay card's top edge sits, from layout (ignores its entrance animation). */
+function cardTopPx(): number {
+  const layer = document.querySelector<HTMLElement>('.overlay-layer');
+  const card = layer?.firstElementChild as HTMLElement | null | undefined;
+  if (!layer || !card) return window.innerHeight * 0.4;
+  return layer.getBoundingClientRect().top + card.offsetTop - layer.scrollTop;
+}
 
 export function GameScreen({ api }: { api: GameApi }) {
   const state = api.state!;
@@ -79,9 +87,15 @@ export function GameScreen({ api }: { api: GameApi }) {
       await board.current?.focus(want);
       setFocus(want);
       if (want !== null) {
-        await sleep(180);
+        // hold the centred top view a beat, then bring the card in and slide the tile into the gap above it
+        document.documentElement.style.setProperty('--spot-y', '50%');
+        await sleep(450);
+        if (focusRef.current !== want) return;
         sfx.card();
-        if (focusRef.current === want) setReady(true);
+        setReady(true);
+        await nextFrames();
+        if (focusRef.current !== want) return;
+        void board.current?.park(want, cardTopPx());
       }
     });
   }, [moving, state.phase, current, enqueue]);

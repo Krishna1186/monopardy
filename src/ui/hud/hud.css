@@ -2,8 +2,8 @@
 .veil {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(4, 25, 15, 0.25), rgba(4, 25, 15, 0.72));
-  backdrop-filter: blur(1.5px);
+  /* spotlight on the landed tile (Board.park sets --spot-y), so it stays sharp and bright */
+  background: radial-gradient(circle at 50% var(--spot-y, 50%), rgba(4, 25, 15, 0) 0, rgba(4, 25, 15, 0.1) 90px, rgba(4, 25, 15, 0.72) 70%);
   pointer-events: none;
 }
 .hud-tl { position: absolute; left: 18px; top: 18px; z-index: 5; }
@@ -303,3 +303,29 @@
 .psheet-round-n b { color: var(--gold); }
 .psheet-round.hot { background: rgba(232, 120, 60, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 160, 90, 0.35); color: #ffc79e; }
 .psheet-round.hot b { color: #ffb070; }
+
+/* phones: the player list is always a slim strip so the board stays visible.
+   Names live in the player sheet (tap) and in the roll tray. */
+@media (max-width: 699px) {
+  .players { flex-direction: row; padding: 5px; gap: 2px; min-width: 0; max-width: calc(100vw - 68px); }
+  .game.has-card .players { max-width: calc(100vw - 20px); }
+  .prow { flex: 1 1 0; min-width: 0; justify-content: center; padding: 3px 8px 3px 3px; gap: 5px; }
+  .prow-name { display: none; }
+  .prow-stats { font-size: 13px; margin-top: 0; }
+  .prow-avatar svg { width: 32px !important; height: auto !important; }
+  .hud-tr { gap: 6px; }
+  .hud-tr .icon-btn { width: 36px; height: 36px; }
+  .delta { left: 50%; top: calc(100% + 6px); margin: 0; translate: -50% 0; height: 24px; padding: 0 8px; font-size: 14px; border-radius: 12px; }
+  .delta:not(:last-of-type) { display: none; }
+  .prow-taunt { left: 50%; top: calc(100% + 6px); translate: -50% 0; }
+  .prow-taunt::before { left: 50%; top: -6px; translate: -50% 0; border: 7px solid transparent; border-top: 0; border-bottom-color: #fffaf0; }
+  .prow.taunting .delta { left: 50%; top: calc(100% + 64px); }
+  .tray { gap: 10px; padding: 10px 12px; }
+}
+@media (max-width: 420px) {
+  .prow { padding: 3px 5px 3px 3px; gap: 3px; }
+  .prow-avatar svg { width: 28px !important; }
+  .prow-stats { font-size: 12px; gap: 3px; }
+  .prow-stats > svg { display: none; }
+}
+@media (max-width: 699px) { .tray-who { white-space: nowrap; } }
