@@ -4,6 +4,21 @@ import type { NetMessage, Transport } from './transport';
 
 let client: SupabaseClient | null = null;
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return `invalid URL "${url.slice(0, 40)}"`;
+  }
+}
+
+/** Describes the key without revealing it. */
+function keyKind(key: string): string {
+  if (key.startsWith('sb_publishable_')) return `publishable (${key.length} chars)`;
+  if (key.startsWith('eyJ')) return `legacy JWT (${key.length} chars)`;
+  return `unrecognised format (${key.length} chars)`;
+}
+
 /**
  * After a realtime failure, asks the project's REST endpoint what is wrong.
  * A bad key gets 401, a wrong URL fails to connect, a paused project 5xx.
@@ -92,6 +107,7 @@ export class SupabaseTransport implements Transport {
           }
           void diagnose(this.config).then((why) => reject(new Error(
             why ?? `Online play is not available: the realtime server refused the connection${detail}. ` +
+              `Server: ${hostOf(this.config.url)}, key: ${keyKind(this.config.anonKey)}. ` +
               'The site owner should check the Supabase keys and Realtime settings (see docs/DEPLOY.md).',
           )));
         }
