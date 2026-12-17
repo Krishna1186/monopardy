@@ -285,6 +285,7 @@
   to { transform: scale(1.3); opacity: 0; }
 }
 .token-sprite {
+  transform-style: preserve-3d;
   position: absolute;
   left: -31px;
   top: -62px;

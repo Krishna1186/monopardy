@@ -430,9 +430,9 @@ function Token({
                 <motion.div
                   key={taunt.key}
                   className="token-taunt"
-                  initial={{ opacity: 0, scale: 0.2, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.5, y: -10 }}
+                  initial={{ opacity: 0, scale: 0.2, y: 10, z: 90 }}
+                  animate={{ opacity: 1, scale: 1, y: 0, z: 90 }}
+                  exit={{ opacity: 0, scale: 0.5, y: -10, z: 90 }}
                   transition={{ type: 'spring', stiffness: 520, damping: 16 }}
                 >
                   <TauntArt id={taunt.id} size={44} />
