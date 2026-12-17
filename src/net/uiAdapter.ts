@@ -75,7 +75,7 @@ export function useUiGame(): Ui.GameApi {
     state: uiState,
     myId: api.myId,
     isHost: api.isHost,
-    room: api.room,
+    room: { ...api.room, hint: api.room.status === 'connecting' ? api.notice ?? undefined : undefined },
     localIds: api.localIds,
     dispatch: api.dispatch as (a: Ui.Action) => void,
     createRoom: api.createRoom,

@@ -146,6 +146,8 @@ export interface Room {
   error?: string;
   /** full link that opens the join screen with this code, e.g. https://site/?room=ABCDE */
   inviteLink?: string;
+  /** progress note while connecting, e.g. waiting for a backgrounded host */
+  hint?: string;
 }
 
 export interface GameApi {

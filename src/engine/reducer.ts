@@ -251,7 +251,8 @@ function setHost(s: GameState, id: PlayerId | null) {
 function join(ctx: Ctx, senderId: PlayerId | null, rawName: string): boolean {
   const { s } = ctx;
   if (!senderId) reject('Missing player id');
-  const name = (rawName ?? '').trim().slice(0, 16) || 'Player';
+  const base = (rawName ?? '').trim().slice(0, 16) || 'Player';
+  const name = uniqueName(s, base, senderId);
   const existing = getPlayer(s, senderId);
   if (existing) {
     const changed = existing.name !== name || !existing.connected;
@@ -297,6 +298,16 @@ function customize(ctx: Ctx, senderId: PlayerId | null, color?: string, look?: R
     if (JSON.stringify(next) !== JSON.stringify(p.look ?? {})) { p.look = next; changed = true; }
   }
   return changed;
+}
+
+/** "Asha" -> "Asha (2)" when another player already uses the name (case-insensitive). */
+function uniqueName(s: GameState, base: string, selfId: PlayerId): string {
+  const taken = new Set(s.players.filter((p) => p.id !== selfId).map((p) => p.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base.slice(0, 12)} (${n})`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
 }
 
 function leave(ctx: Ctx, senderId: PlayerId | null): boolean {
