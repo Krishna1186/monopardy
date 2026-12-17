@@ -237,6 +237,19 @@ export class MockGame {
         this.after(BUZZ_MS + 2600, () => this.faceoffTimeout());
         return;
       }
+      case 'CUSTOMIZE': {
+        if (s.phase !== 'lobby') return;
+        const p = this.player(actorId);
+        if (!p) return;
+        if (a.color && s.players.some((o) => o.id !== actorId && o.color === a.color)) return;
+        const look = { ...(p.look ?? {}) };
+        for (const [k, v] of Object.entries(a.look ?? {})) {
+          if (v) look[k] = v;
+          else delete look[k];
+        }
+        this.patchPlayer(actorId, { color: a.color ?? p.color, look });
+        return;
+      }
       case 'CONTINUE': {
         if (s.phase === 'chance' && s.chance && !s.activeQuestion) this.openChanceQuestion();
         return;

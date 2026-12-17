@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import type { GameApi } from '../contract';
 import { Brain } from '../components/Brain';
-import { PLAYER_COLORS } from '../theme';
+import { swatch } from '../theme';
+import { BrainStudio } from './BrainStudio';
 import './screens.css';
 
 const RULES: [string, string][] = [
@@ -17,6 +18,7 @@ export function LobbyScreen({ api }: { api: GameApi }) {
   const { state, room, isHost } = api;
   const [local, setLocal] = useState('');
   const [copied, setCopied] = useState(false);
+  const [side, setSide] = useState<'brain' | 'rules'>('brain');
   if (!state) return null;
   const players = state.players;
   const seats = Array.from({ length: 4 }, (_, i) => players[i] ?? null);
@@ -60,14 +62,14 @@ export function LobbyScreen({ api }: { api: GameApi }) {
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: 'spring', stiffness: 380, damping: 22 }}
                   >
-                    <div className="seat-glow" style={{ background: `radial-gradient(circle at 20% 50%, ${PLAYER_COLORS[p.color].fill}, transparent 70%)` }} />
+                    <div className="seat-glow" style={{ background: `radial-gradient(circle at 20% 50%, ${swatch(p.color).fill}, transparent 70%)` }} />
                     <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 1.6, repeat: Infinity, delay: i * 0.3 }}>
-                      <Brain color={p.color} size={64} mood={p.id === api.myId ? 'happy' : 'idle'} />
+                      <Brain color={p.color} look={p.look} size={64} mood={p.id === api.myId ? 'happy' : 'idle'} />
                     </motion.div>
                     <div style={{ position: 'relative' }}>
                       <div className="seat-name">{p.name}</div>
                       <div className="seat-meta">
-                        {PLAYER_COLORS[p.color].label} brain
+                        {swatch(p.color).label} brain
                         {p.isHost && <span className="badge">Host</span>}
                         {p.id === api.myId && <span className="badge" style={{ background: 'var(--cream)' }}>You</span>}
                       </div>
@@ -114,8 +116,15 @@ export function LobbyScreen({ api }: { api: GameApi }) {
         </motion.section>
 
         <motion.aside className="panel rules" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
-          <h3>How to play</h3>
-          {RULES.map(([t, d], i) => (
+          <div className="tabs side-tabs" role="tablist">
+            {(['brain', 'rules'] as const).map((t) => (
+              <button key={t} type="button" role="tab" aria-selected={side === t} className={`tab${side === t ? ' on' : ''}`} onClick={() => setSide(t)}>
+                {side === t && <motion.div layoutId="side-pill" className="tab-pill" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+                {t === 'brain' ? 'Your brain' : 'How to play'}
+              </button>
+            ))}
+          </div>
+          {side === 'brain' ? <BrainStudio api={api} state={state} /> : RULES.map(([t, d], i) => (
             <div className="rule" key={t}>
               <span className="rule-n">{i + 1}</span>
               <p>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameState, Player } from '../contract';
 import { Brain } from '../components/Brain';
 import { CellGlyph } from '../board/Board';
-import { PLAYER_COLORS } from '../theme';
+import { swatch } from '../theme';
 import { useCountUp } from '../lib/useCountUp';
 import { sfx } from '../lib/sfx';
 
@@ -24,7 +24,7 @@ function PlayerRow({ p, active, owned, me }: { p: Player; active: boolean; owned
     return () => clearTimeout(t);
   }, [p.brainCells]);
 
-  const c = PLAYER_COLORS[p.color];
+  const c = swatch(p.color);
   const low = p.brainCells > 0 && p.brainCells < 400;
   return (
     <motion.li
@@ -35,7 +35,7 @@ function PlayerRow({ p, active, owned, me }: { p: Player; active: boolean; owned
     >
       {active && <motion.div layoutId="active-bar" className="prow-active" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
       <div className="prow-avatar">
-        <Brain color={p.color} size={40} mood={p.eliminated ? 'dead' : low ? 'worried' : active ? 'happy' : 'idle'} />
+        <Brain color={p.color} look={p.look} size={40} mood={p.eliminated ? 'dead' : low ? 'worried' : active ? 'happy' : 'idle'} />
       </div>
       <div className="prow-body">
         <div className="prow-name">
