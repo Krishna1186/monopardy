@@ -170,8 +170,8 @@
   .tray { bottom: 12px; gap: 14px; padding: 12px 14px; }
   .turn-banner { font-size: 28px; }
 }
-.phone-only { display: none; }
-@media (max-width: 699px) and (orientation: portrait) { .phone-only { display: grid; } }
+.icon-btn.phone-only { display: none; }
+@media (max-width: 699px) and (orientation: portrait) { .icon-btn.phone-only { display: grid; } }
 @media (hover: none) { .kbd { display: none !important; } }
 
 /* phones while a card is up: slim the HUD so the card gets the room */

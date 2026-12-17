@@ -9,14 +9,20 @@
   pointer-events: none;
   z-index: 7;
   perspective: 1200px;
-  --focus-top: 3.5vh;
-  padding: calc(var(--focus-top) + min(100vw / 2.8, 27vh) + 14px) 16px 16px;
+  /* the spacer below keeps the zoomed tile visible when there is room and
+     shrinks away (card over the tile) when there is not, so nothing is cut off */
+  --tile-space: calc(3.5dvh + min(100vw / 2.8, 27dvh));
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
+.overlay-layer::before { content: ''; flex: 0 1 var(--tile-space); min-height: 0; }
 .overlay-layer > * { pointer-events: auto; flex: none; }
 
 /* question card */
 .qcard {
+  display: flex;
+  flex-direction: column;
   width: min(680px, 94vw);
   border-radius: 24px;
   background: linear-gradient(180deg, #fbf6e8, #f1e7cc);
@@ -296,7 +302,7 @@
 .hint { font-size: 14px; color: var(--green-300); }
 
 @media (max-width: 699px) {
-  .overlay-layer { --focus-top: 150px; padding-left: 10px; padding-right: 10px; }
+  .overlay-layer { padding-left: 10px; padding-right: 10px; }
   .qcard-prompt { padding: 16px 18px 12px; }
   .options { padding: 0 14px; }
   .qcard-foot { padding: 12px 14px 14px; }
@@ -340,9 +346,8 @@
 .qcard.shake { animation: card-shake 0.45s; }
 
 /* phones: fit the card above the browser toolbar */
-.overlay-layer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 @media (max-width: 699px) {
-  .overlay-layer { --focus-top: 66px; padding-top: calc(var(--focus-top) + min(100vw / 3.6, 15dvh) + 10px); }
+  .overlay-layer { --tile-space: min(100vw / 3.6, 15dvh); padding-top: 62px; gap: 10px; }
   .qcard { border-radius: 20px; box-shadow: 0 6px 0 #b9a77a, 0 24px 50px rgba(0, 0, 0, 0.5); }
   .qcard-band { padding: 10px 14px; }
   .qcard-kicker { font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
@@ -357,7 +362,7 @@
   .qcard-foot { min-height: 0; padding: 10px 12px 12px; }
   .buzz-row { gap: 10px; }
   .buzzers { width: 100%; }
-  .buzzer { flex: 1; justify-content: center; font-size: 19px; padding: 10px 16px 10px 10px; }
+  .buzzer { flex: 1; justify-content: center; font-size: 19px; padding: 7px 16px 7px 8px; }
   .stamp-mark { font-size: 32px; border-width: 4px; }
   .sheet { gap: 10px; }
   .deed-band { padding: 8px 10px 10px; }
@@ -374,3 +379,31 @@
   .versus { gap: 14px; }
   .versus .vs { font-size: 34px; }
 }
+
+/* phones: timer and Buzz sit above the options so they are never below the fold,
+   and the face-off banner is a single slim row */
+@media (max-width: 699px) {
+  .qcard-foot { order: 1; padding: 8px 12px 4px; }
+  .options { order: 2; padding-bottom: 12px; }
+  .versus { gap: 10px; }
+  .vs-side { flex-direction: row; gap: 6px; font-size: 15px; }
+  .vs-side small { display: none; }
+  .vs-side svg { width: 34px !important; height: auto !important; }
+  .versus .vs { font-size: 22px; text-shadow: 0 2px 0 #6b4c06; }
+  .vs-side.win { transform: scale(1.06); }
+}
+/* touch phones: leave room for floating browser toolbars (iOS Safari) */
+@media (max-width: 699px) and (hover: none) {
+  .overlay-layer { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+}
+/* short desktop windows */
+@media (min-width: 700px) and (max-height: 760px) {
+  .overlay-layer { gap: 10px; }
+  .qcard-prompt { padding: 14px 24px 12px; font-size: 22px; }
+  .qcard-foot { min-height: 60px; padding: 10px 22px 14px; }
+  .option { padding: 9px 14px; }
+  .deed-rows { padding: 8px 16px 10px; gap: 4px; }
+  .chance-card { height: 320px; }
+}
+.gameover { overflow-y: auto; padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); }
+.diff-risk { font-size: 11.5px; font-weight: 600; opacity: 0.85; line-height: 1.2; text-align: center; }
