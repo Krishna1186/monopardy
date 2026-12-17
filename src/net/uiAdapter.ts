@@ -1,0 +1,87 @@
+import type * as Ui from '../ui/contract';
+import type { GameState } from '../shared/types';
+import { useGame } from './useGame';
+import { useMemo } from 'react';
+
+/**
+ * Maps the engine's GameState onto the shape the UI renders (src/ui/contract.ts).
+ * The engine has a dedicated 'reveal' phase and keeps the chance question in
+ * activeQuestion from the start; the UI instead shows a reveal on the card of
+ * the phase it belongs to and expects no question during the chance intro.
+ */
+export function toUiState(s: GameState): Ui.GameState {
+  const aq = s.activeQuestion;
+  const ctx = aq?.context.kind;
+
+  let phase: Ui.Phase;
+  if (s.phase === 'reveal') phase = ctx === 'faceoff' ? 'faceoff' : ctx === 'chance' ? 'chance' : 'question';
+  else if (ctx === 'chance' && (s.phase === 'question' || s.phase === 'buzzer')) phase = 'chance';
+  else phase = s.phase;
+
+  const hideQuestion = s.phase === 'chance'; // chance intro: card face down until CONTINUE or timeout
+  const activeQuestion: Ui.Question | null = aq && !hideQuestion ? {
+    id: aq.question.id,
+    prompt: aq.question.prompt,
+    options: aq.question.options,
+    difficulty: aq.question.difficulty,
+    value: aq.value,
+    topic: aq.question.topic,
+    deadline: aq.deadline,
+    answeringPlayerId: aq.answeringPlayerId,
+    revealed: aq.revealed,
+  } : null;
+
+  const rq = s.rentQuote;
+  return {
+    id: s.id,
+    phase,
+    players: s.players.map((p) => ({
+      id: p.id, name: p.name, color: p.color, position: p.position,
+      brainCells: p.brainCells, eliminated: p.eliminated, isHost: p.isHost,
+    })),
+    currentPlayerId: s.currentPlayerId,
+    tiles: s.tiles.map((t) => ({
+      index: t.index, kind: t.kind, name: t.name, groupId: t.groupId ?? undefined,
+      price: t.price || undefined, rent: t.rent || t.baseRent || undefined,
+      ownerId: t.ownerId, streak: t.streak, rentBumps: t.rentBumps,
+    })),
+    groups: s.groups.map((g) => ({ id: g.id, name: g.name, color: g.color })),
+    dice: s.dice,
+    rollId: s.rollId,
+    lastMove: s.lastMove ? { playerId: s.lastMove.playerId, path: s.lastMove.path, id: s.lastMove.id } : null,
+    activeQuestion,
+    buzzerEligible: s.buzzerEligible,
+    rentQuote: rq ? {
+      base: rq.base,
+      groupBonus: rq.groupBonus > 0,
+      streakBumps: s.tiles[rq.tileIndex].rentBumps,
+      total: rq.total,
+    } : null,
+    faceoff: s.faceoff ? {
+      challengerId: s.faceoff.challengerId, ownerId: s.faceoff.ownerId,
+      difficulty: s.faceoff.difficulty, winnerId: s.faceoff.winnerId,
+    } : null,
+    chance: s.chance,
+    winnerId: s.winnerId,
+    log: s.log.map((l) => ({ id: l.id, at: l.at, text: l.text, playerId: l.playerId, tone: l.tone })),
+  };
+}
+
+/** useGame() in the UI's GameApi shape. src/ui/game.ts re-exports this. */
+export function useUiGame(): Ui.GameApi {
+  const api = useGame();
+  const uiState = useMemo(() => (api.state ? toUiState(api.state) : null), [api.state]);
+  return {
+    state: uiState,
+    myId: api.myId,
+    isHost: api.isHost,
+    room: api.room,
+    localIds: api.localIds,
+    dispatch: api.dispatch as (a: Ui.Action) => void,
+    createRoom: api.createRoom,
+    joinRoom: api.joinRoom,
+    startGame: api.startGame,
+    leave: api.leave,
+    addLocalPlayer: api.addLocalPlayer,
+  };
+}
