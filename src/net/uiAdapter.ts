@@ -28,6 +28,7 @@ export function toUiState(s: GameState): Ui.GameState {
     topic: aq.question.topic,
     deadline: aq.deadline,
     answeringPlayerId: aq.answeringPlayerId,
+    struck: aq.question.struckOptions,
     revealed: aq.revealed,
   } : null;
 

@@ -302,3 +302,75 @@
   .qcard-foot { padding: 12px 14px 14px; }
   .timer { max-width: none; min-width: 120px; }
 }
+
+/* struck options, turn strip, stamps */
+.qcard { position: relative; }
+.option.struck { opacity: 0.45; background: #efe6cf; box-shadow: inset 0 0 0 2px #e0d3ad; text-decoration: line-through; text-decoration-color: #b8412d; text-decoration-thickness: 2px; }
+.option.struck .option-l { background: #b8412d; }
+.strip {
+  display: flex; align-items: center; gap: 9px;
+  margin: 12px 22px 0; padding: 8px 12px; border-radius: 12px;
+  font-weight: 700; font-size: 15px; line-height: 1.25;
+}
+.strip-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; animation: dot-pulse 1s ease-in-out infinite; }
+@keyframes dot-pulse { 50% { transform: scale(1.5); opacity: 0.5; } }
+.strip-go { background: rgba(242, 193, 78, 0.28); color: #6b4c06; }
+.strip-buzz { background: #2f9466; color: #fff; animation: strip-glow 1.1s ease-in-out infinite; }
+@keyframes strip-glow { 50% { box-shadow: 0 0 0 4px rgba(63, 191, 127, 0.35); } }
+.strip-lock { background: rgba(23, 61, 43, 0.08); color: #4f6a5b; }
+.strip-lock svg { flex: none; }
+.stamp {
+  position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  border-radius: inherit;
+}
+.stamp-wrong, .stamp-timeout { background: radial-gradient(circle, rgba(216, 85, 63, 0.28), rgba(216, 85, 63, 0.10) 70%); animation: flash-red 0.5s ease-out; }
+.stamp-right { background: radial-gradient(circle, rgba(63, 191, 127, 0.28), rgba(63, 191, 127, 0.08) 70%); }
+@keyframes flash-red { 0% { background-color: rgba(216, 85, 63, 0.45); } 100% { background-color: transparent; } }
+.stamp-mark {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 22px 8px 16px; border-radius: 16px; border: 5px solid currentColor;
+  font-family: var(--font-display); font-weight: 800; font-size: 42px; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1;
+  background: rgba(255, 252, 240, 0.92); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+.stamp-wrong .stamp-mark { color: #c2412d; }
+.stamp-timeout .stamp-mark { color: #b5741a; font-size: 34px; }
+.stamp-right .stamp-mark { color: #1f7a52; }
+.stamp-sub { font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--ink); background: rgba(255, 252, 240, 0.92); padding: 3px 12px; border-radius: 999px; }
+.qcard.shake { animation: card-shake 0.45s; }
+
+/* phones: fit the card above the browser toolbar */
+.overlay-layer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+@media (max-width: 699px) {
+  .overlay-layer { --focus-top: 66px; padding-top: calc(var(--focus-top) + min(100vw / 3.6, 15dvh) + 10px); }
+  .qcard { border-radius: 20px; box-shadow: 0 6px 0 #b9a77a, 0 24px 50px rgba(0, 0, 0, 0.5); }
+  .qcard-band { padding: 10px 14px; }
+  .qcard-kicker { font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
+  .qcard-topic { font-size: 20px; }
+  .qcard-meta { gap: 6px; }
+  .qcard-value { font-size: 14px; padding: 2px 8px; }
+  .qcard-prompt { font-size: 18px; padding: 10px 14px 8px; line-height: 1.22; }
+  .strip { margin: 10px 12px 0; font-size: 13.5px; padding: 7px 10px; }
+  .options { gap: 6px; padding: 0 12px; }
+  .option { padding: 8px 10px; font-size: 15px; border-radius: 12px; gap: 10px; }
+  .option-l { width: 26px; height: 26px; border-radius: 8px; font-size: 14px; }
+  .qcard-foot { min-height: 0; padding: 10px 12px 12px; }
+  .buzz-row { gap: 10px; }
+  .buzzers { width: 100%; }
+  .buzzer { flex: 1; justify-content: center; font-size: 19px; padding: 10px 16px 10px 10px; }
+  .stamp-mark { font-size: 32px; border-width: 4px; }
+  .sheet { gap: 10px; }
+  .deed-band { padding: 8px 10px 10px; }
+  .deed-name { font-size: 24px; }
+  .deed-rows { padding: 8px 14px 10px; font-size: 14px; gap: 4px; }
+  .rent-due { margin: 0 10px 10px; padding: 9px 12px; }
+  .rent-total b { font-size: 24px; }
+  .sheet-kicker { font-size: 17px; }
+  .challenge { gap: 8px; }
+  .challenge-head { font-size: 13.5px; }
+  .diff { padding: 8px 6px 9px; }
+  .diff-name { font-size: 17px; }
+  .chance-card { height: 320px; }
+  .versus { gap: 14px; }
+  .versus .vs { font-size: 34px; }
+}

@@ -72,6 +72,8 @@ export interface Question {
   /** epoch ms when answering closes */
   deadline: number;
   answeringPlayerId: string | null;
+  /** options already answered wrongly (greyed out for the next buzzer) */
+  struck?: number[];
   revealed?: {
     correctIndex: number;
     chosenIndex: number | null;

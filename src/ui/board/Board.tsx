@@ -186,8 +186,9 @@ export const Board = forwardRef<
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         // keep in step with --focus-top / --focus-tile in overlays.css
-        const tilePx = Math.min(vw / 2.8, vh * 0.27);
-        const top = vw < 700 ? 150 : vh * 0.035;
+        const phone = vw < 700;
+        const tilePx = phone ? Math.min(vw / 3.6, vh * 0.15) : Math.min(vw / 2.8, vh * 0.27);
+        const top = phone ? 66 : vh * 0.035;
         const s = tilePx / TILE;
         // park the tile in the upper part of the screen so the card can sit below it
         const lift = -(vh * 0.5 - tilePx / 2 - top);
