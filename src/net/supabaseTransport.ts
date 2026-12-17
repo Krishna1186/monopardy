@@ -4,6 +4,18 @@ import type { NetMessage, Transport } from './transport';
 
 let client: SupabaseClient | null = null;
 
+/**
+ * Reduces whatever was pasted as VITE_SUPABASE_URL to the project origin, so
+ * "https://ref.supabase.co/rest/v1/" or a trailing slash still works.
+ */
+export function projectOrigin(url: string): string {
+  try {
+    return new URL(url.trim()).origin;
+  } catch {
+    return url.trim();
+  }
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).host;
@@ -61,11 +73,15 @@ export class SupabaseTransport implements Transport {
   private messageCbs: ((m: NetMessage) => void)[] = [];
   private peerCbs: ((ids: PlayerId[]) => void)[] = [];
 
+  private readonly config: { url: string; anonKey: string };
+
   constructor(
-    private readonly config: { url: string; anonKey: string },
+    config: { url: string; anonKey: string },
     private readonly roomCode: string,
     private readonly myId: PlayerId,
-  ) {}
+  ) {
+    this.config = { url: projectOrigin(config.url), anonKey: config.anonKey.trim() };
+  }
 
   async connect(): Promise<void> {
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)\/?$/i.test(this.config.url)) {
