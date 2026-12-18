@@ -353,7 +353,7 @@
 
 /* phones: fit the card above the browser toolbar */
 @media (max-width: 699px) {
-  .overlay-layer { --tile-space: min(100vw / 3.6, 15dvh); padding-top: 62px; gap: 10px; }
+  .overlay-layer { --tile-space: 32dvh; padding-top: 62px; gap: 10px; }
   .qcard { border-radius: 20px; box-shadow: 0 6px 0 #b9a77a, 0 24px 50px rgba(0, 0, 0, 0.5); }
   .qcard-band { padding: 10px 14px; }
   .qcard-kicker { font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }

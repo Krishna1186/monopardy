@@ -30,7 +30,10 @@ import './board.css';
 
 export interface BoardHandle {
   hop: (playerId: string, path: number[]) => Promise<void>;
+  /** zoom to a top view of the tile, centred on screen (null: back to the board) */
   focus: (tile: number | null) => Promise<void>;
+  /** slide the focused tile up into the gap above the card, whose top edge is at cardTop (px) */
+  park: (tile: number, cardTop: number) => Promise<void>;
   snap: (playerId: string, tile: number) => void;
 }
 
@@ -188,21 +191,33 @@ export const Board = forwardRef<
         const c = centerOf(tile);
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        // keep in step with --focus-top / --focus-tile in overlays.css
-        const phone = vw < 700;
-        const tilePx = phone ? Math.min(vw / 3.6, vh * 0.15) : Math.min(vw / 2.8, vh * 0.27);
-        const top = phone ? 66 : vh * 0.035;
-        const s = tilePx / TILE;
-        // park the tile in the upper part of the screen so the card can sit below it
-        const lift = -(vh * 0.5 - tilePx / 2 - top);
+        // first a big top view in the middle of the screen, so everyone sees where it landed
+        const tilePx = vw < 700 ? Math.min(vw * 0.46, vh * 0.26) : Math.min(vw * 0.3, vh * 0.36);
         sfx.whoosh();
         await Promise.all([
-          animate(cam.s, s, { duration: 1.05, ease }),
+          animate(cam.s, tilePx / TILE, { duration: 1.05, ease }),
           animate(cam.rx, 0, { duration: 1.05, ease }),
           animate(cam.rz, FOCUS_RZ[side], { duration: 1.05, ease }),
           animate(cam.px, c.x, { duration: 1.05, ease }),
           animate(cam.py, c.y, { duration: 1.05, ease }),
-          animate(cam.oy, lift, { duration: 1.05, ease }),
+          animate(cam.oy, 0, { duration: 1.05, ease }),
+        ]);
+      },
+      async park(tile, cardTop) {
+        if (focusRef.current !== tile) return;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const phone = vw < 700;
+        // fit the tile in the gap between the top HUD and the card, centred in that gap
+        const top = phone ? 58 : vh * 0.03;
+        const gap = Math.max(0, cardTop - top - 10);
+        const tilePx = Math.max(56, Math.min(phone ? vw * 0.42 : Math.min(vw * 0.3, vh * 0.3), gap));
+        const centreY = top + Math.max(gap, tilePx) / 2;
+        document.documentElement.style.setProperty('--spot-y', `${Math.round(centreY)}px`);
+        const ease = [0.45, 0, 0.25, 1] as const;
+        await Promise.all([
+          animate(cam.s, tilePx / TILE, { duration: 0.55, ease }),
+          animate(cam.oy, centreY - vh / 2, { duration: 0.55, ease }),
         ]);
       },
       snap(playerId, tile) {
