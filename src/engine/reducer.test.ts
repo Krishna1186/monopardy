@@ -9,6 +9,9 @@ let now = 1_000_000;
 const S = ECONOMY.startingBrainCells;
 
 function run(s: GameState, a: AnyAction, by: string | null): GameState {
+  // players act once the question has opened (see 'every question opens at once')
+  const openAt = s.activeQuestion?.openAt;
+  if ((a.type === 'BUZZ' || a.type === 'ANSWER') && openAt && now < openAt) now = openAt;
   const r = reduce(s, a, by, now);
   if (r.error) throw new Error(r.error);
   return r.state;
@@ -131,8 +134,8 @@ describe('buying via gatekeeper trivia', () => {
     expect(s.activeQuestion!.question.struckOptions).toEqual([]);
     expect(s.activeQuestion!.misses).toEqual([{ playerId: 'p0', timedOut: false }]);
     expect(JSON.stringify(s.activeQuestion)).not.toContain(`"chosenIndex":${bad}`);
-    expect(s.phaseDeadline).toBe(now + 15000);
-    expect(reduce(s, { type: 'BUZZ' }, 'p0', now).error).toBeTruthy();
+    expect(s.phaseDeadline).toBe(now + TIMING.questionLeadMs + 15000);
+    expect(reduce(s, { type: 'BUZZ' }, 'p0', s.activeQuestion!.openAt!).error).toBeTruthy();
     s = run(s, { type: 'BUZZ' }, 'p2');
     expect(s.activeQuestion!.answeringPlayerId).toBe('p2');
     expect(s.phaseDeadline).toBe(now + 3000);
@@ -438,14 +441,14 @@ describe('taunts and face-off timing', () => {
     let s = landOn(own(game(), 'p1', 12), 12);
     expect(s.phaseDeadline).toBe(now + 30000);
     s = run(s, { type: 'CHALLENGE', difficulty: 'easy' }, 'p0');
-    expect(s.phaseDeadline).toBe(now + 15000);
+    expect(s.phaseDeadline).toBe(now + TIMING.questionLeadMs + 15000);
     s = run(s, { type: 'BUZZ' }, 'p1');
     expect(s.phaseDeadline).toBe(now + 3000);
   });
   it('the lander gets 20 s on their own question at every difficulty', () => {
     const s = landOn(game(), 16); // a hard (pricey) tile
     expect(s.phase).toBe('question');
-    expect(s.phaseDeadline).toBe(now + 20000);
+    expect(s.phaseDeadline).toBe(now + TIMING.questionLeadMs + 20000);
   });
   it('a wrong ALL PLAY chance answer costs half the reward', () => {
     let s = game();
@@ -470,10 +473,31 @@ describe('taunts and face-off timing', () => {
     let s = landOn(game(), 1);
     s = run(s, { type: 'ANSWER', choice: right(s) }, 'p0');
     expect(s.phase).toBe('reveal');
-    expect(s.phaseDeadline).toBe(now + 11500);
+    expect(s.phaseDeadline).toBe(now + 15000);
+    expect(s.activeQuestion!.revealed!.factAt).toBe(now + 5000); // 5 s on the answer, then 10 s of fun fact
     expect(reduce(s, { type: 'CONTINUE' }, 'p1', now).error).toBeTruthy(); // not their turn
     s = run(s, { type: 'CONTINUE' }, 'p0');
     expect(s.phase).toBe('buy');
   });
 });
 
+describe('fair start and brain fever', () => {
+  it('every question opens at the same moment for everyone, and nobody can act before it', () => {
+    let s = landOn(game(), 1);
+    const aq = s.activeQuestion!;
+    expect(aq.openAt).toBe(now + TIMING.questionLeadMs);
+    expect(reduce(s, { type: 'ANSWER', choice: 0 }, 'p0', now).error).toMatch(/Wait/);
+    s = run(s, { type: 'ANSWER', choice: wrong(s) }, 'p0');
+    expect(s.phase).toBe('buzzer');
+    const openAt = s.activeQuestion!.openAt!;
+    expect(openAt).toBe(now + TIMING.questionLeadMs);
+    expect(reduce(s, { type: 'BUZZ' }, 'p1', openAt - 1).error).toMatch(/Wait/);
+    expect(reduce(s, { type: 'BUZZ' }, 'p1', openAt).error).toBeUndefined();
+  });
+  it('rents start rising 20% a round from round 3', () => {
+    expect(inflationMultiplier(1)).toBe(1);
+    expect(inflationMultiplier(2)).toBe(1);
+    expect(inflationMultiplier(3)).toBeCloseTo(1.2);
+    expect(inflationMultiplier(4)).toBeCloseTo(1.44);
+  });
+});

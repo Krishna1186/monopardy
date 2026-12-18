@@ -99,7 +99,11 @@ export interface ActiveQuestion {
     chosenIndex: number | null;
     byPlayerId: PlayerId | null;
     correct: boolean;
+    /** host time when every screen flips the card to its fun fact */
+    factAt?: number;
   } | null;
+  /** host time when the question appears on every screen; no buzzing or answering before it */
+  openAt?: number;
 }
 
 export interface Reveal {

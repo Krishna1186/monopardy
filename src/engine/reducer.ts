@@ -225,6 +225,7 @@ function apply(ctx: Ctx, action: AnyAction, senderId: PlayerId | null): boolean 
       if (s.phase !== 'buzzer' && s.phase !== 'faceoff') reject(`Not allowed during ${s.phase}`);
       if (!senderId || !s.buzzerEligible.includes(senderId)) reject('You cannot buzz now');
       const aq = s.activeQuestion!;
+      if (aq.openAt && ctx.now < aq.openAt) reject('Wait for the question');
       aq.answeringPlayerId = senderId;
       aq.deadline = ctx.now + TIMING.buzzAnswerMs;
       s.buzzerEligible = [];
@@ -524,10 +525,11 @@ function land(ctx: Ctx) {
   // property
   if (!tile.ownerId) {
     const question = drawTileQuestion(tile.name, tile.difficulty, s.internal.usedQuestions, rng);
-    const deadline = ctx.now + TIMING.questionMs[tile.difficulty];
+    const openAt = ctx.now + TIMING.questionLeadMs;
+    const deadline = openAt + TIMING.questionMs[tile.difficulty];
     s.activeQuestion = {
       question, context: { kind: 'gatekeeper', tileIndex: tile.index }, value: tile.price,
-      answeringPlayerId: p.id, triedPlayerIds: [], deadline, revealed: null,
+      answeringPlayerId: p.id, triedPlayerIds: [], deadline, revealed: null, openAt,
     };
     setPhase(ctx, 'question', deadline);
     return;
@@ -545,7 +547,8 @@ function askChance(ctx: Ctx) {
   if (aq.context.kind === 'chance' && aq.context.allPlay) {
     openBuzzer(ctx, alivePlayers(s).map((p) => p.id));
   } else {
-    aq.deadline = ctx.now + TIMING.questionMs[aq.question.difficulty];
+    aq.openAt = ctx.now + TIMING.questionLeadMs;
+    aq.deadline = aq.openAt + TIMING.questionMs[aq.question.difficulty];
     setPhase(ctx, 'question', aq.deadline);
   }
 }
@@ -556,7 +559,10 @@ function openBuzzer(ctx: Ctx, candidates: PlayerId[]) {
   const eligible = candidates.filter((id) => !aq.triedPlayerIds.includes(id) && !getPlayer(s, id)?.eliminated);
   if (eligible.length === 0) return false;
   aq.answeringPlayerId = null;
-  aq.deadline = ctx.now + TIMING.buzzerWindowMs;
+  // Everyone else sees the question for the first time now: show it on every
+  // screen at the same moment, and only then let anyone buzz.
+  aq.openAt = ctx.now + TIMING.questionLeadMs;
+  aq.deadline = aq.openAt + TIMING.buzzerWindowMs;
   s.buzzerEligible = eligible;
   setPhase(ctx, 'buzzer', aq.deadline);
   return true;
@@ -569,6 +575,7 @@ function answer(ctx: Ctx, senderId: PlayerId | null, choice: number): boolean {
   if (s.phase !== 'question' && s.phase !== 'faceoff') reject(`Not allowed during ${s.phase}`);
   const aq = s.activeQuestion!;
   if (!senderId || senderId !== aq.answeringPlayerId) reject('Not your question');
+  if (aq.openAt && ctx.now < aq.openAt) reject('Wait for the question');
   if (!Number.isInteger(choice) || choice < 0 || choice >= aq.question.options.length) reject('Invalid choice');
   if (aq.question.struckOptions.includes(choice)) reject('That option is already ruled out');
   if (s.phase === 'faceoff') resolveFaceoff(ctx, senderId, choice);
@@ -655,6 +662,7 @@ function showReveal(
     chosenIndex: shown && shown.choice >= 0 ? shown.choice : null,
     byPlayerId: shown?.playerId ?? null,
     correct: !!shown?.correct,
+    factAt: ctx.now + TIMING.factDelayMs,
   };
   aq.answeringPlayerId = null;
   if (s.faceoff) s.faceoff.winnerId = winnerId;
@@ -743,11 +751,12 @@ function challenge(ctx: Ctx, difficulty: Difficulty) {
   const quote = s.rentQuote!;
   const tile = s.tiles[quote.tileIndex];
   const question = drawTileQuestion(tile.name, difficulty, s.internal.usedQuestions, rng);
-  const deadline = ctx.now + TIMING.faceoffBuzzMs;
+  const openAt = ctx.now + TIMING.questionLeadMs;
+  const deadline = openAt + TIMING.faceoffBuzzMs;
   s.faceoff = { challengerId: s.currentPlayerId!, ownerId: quote.ownerId, difficulty, tileIndex: tile.index, quote, winnerId: null };
   s.activeQuestion = {
     question, context: { kind: 'faceoff', tileIndex: tile.index }, value: quote.total,
-    answeringPlayerId: null, triedPlayerIds: [], deadline, revealed: null,
+    answeringPlayerId: null, triedPlayerIds: [], deadline, revealed: null, openAt,
   };
   // Both players race to buzz; whoever buzzes first answers.
   s.buzzerEligible = [s.currentPlayerId!, quote.ownerId];

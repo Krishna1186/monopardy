@@ -76,6 +76,8 @@ export interface Question {
   topic: string;
   /** epoch ms when answering closes */
   deadline: number;
+  /** local epoch ms when the question opens for everyone; before it, show a get-ready cover */
+  openAt?: number;
   answeringPlayerId: string | null;
   /** always empty now: buzzer rounds must not show what was picked */
   struck?: number[];
@@ -88,6 +90,8 @@ export interface Question {
     chosenIndex: number | null;
     byPlayerId: string | null;
     correct: boolean;
+    /** local epoch ms when the card flips to the fun fact (5 s after the answer) */
+    factAt?: number;
   } | null;
 }
 
